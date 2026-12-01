@@ -14,12 +14,13 @@ Everything in the repo is written in Korean: code comments, UI copy (friendly í•
 
 ```bash
 npm test                                                     # unit tests (node --test "tests/**/*.test.js"), no npm install needed
-npm run lint                                                 # ESLint (mistake-catching rules only, no formatting)
-npm run test:ui                                              # browser smoke tests on harness/ (playwright-core + installed Chrome/Edge, no network)
+npm run lint                                                 # ESLint (mistake-catching rules only, no formatting); needs npm install
+npm run test:ui                                              # browser smoke tests on harness/ (playwright-core + installed Chrome, else Edge; PW_CHANNEL=chrome|msedge picks one; no network)
 node --test tests/dates.test.js                              # one file
 node --test --test-name-pattern="addDays" tests/dates.test.js  # one test by name
 npm run test:rules        # Firestore rules tests on the emulator (needs npm install + Java 21; project demo-travel-log, port 8181)
 npm run serve             # http://localhost:8080/ (also .claude/launch.json "travel-log"); sign-in works only for invited accounts
+                          # http://localhost:8080/harness/ shows the same screens with fake data and no sign-in (use this to check UI)
 npm run sw:precache       # regenerate PRECACHE in sw.js after adding/removing any file under js/
 npm run deploy:rules      # publish firestore.rules (manual; first run `npx firebase login`)
 npm run cap:sync          # build dist/ (scripts/build-web.js) and sync into android/
@@ -44,7 +45,7 @@ Run tests from the repo root; several of them read files by cwd-relative paths. 
 
 **Deleting.** Deleting a place, Day or reservation first reads its photos/thumbs/files. If that read came from the local cache (offline or slow), anything not cached stays on the server, so the delete is recorded in `localStorage` (`tl.cleanup`, `lib/cleanup.js`) and `db.sweepCleanups()` finishes it from the server on next start or when the device comes back online. `deleteTrip` reads from the server only.
 
-**Security rules are a field whitelist.** `firestore.rules` checks every document with `hasOnly([...])` plus size and length caps. If you write a new field anywhere, update the matching rule, `tests-rules/firestore.rules.test.js`, and `docs/data-model.md`, then run `npm run deploy:rules`. Without that, the write fails with `permission-denied`. Photos and reservation files are stored as `Bytes` inside Firestore documents (no Cloud Storage), so the 1 MiB document limit applies, and size caps are enforced in both the rules and the app (`js/photo.js`, `FILE_MAX_BYTES`).
+**Security rules are a field whitelist.** `firestore.rules` checks every document with `hasOnly([...])` plus size and length caps. If you write a new field anywhere, update the matching rule, `tests-rules/firestore.rules.test.js`, and `docs/data-model.md`, then run `npm run deploy:rules`. Publish the rules **before** the web change reaches `main`; otherwise the write fails with `permission-denied`. Photos and reservation files are stored as `Bytes` inside Firestore documents (no Cloud Storage), so the 1 MiB document limit applies, and size caps are enforced in both the rules and the app (`js/photo.js`, `FILE_MAX_BYTES`).
 
 **Permissions.**
 - The site owner is `OWNER_UID`. It appears in `js/firebase-config.js` and is hardcoded in the rules' `isSiteOwner()`.
