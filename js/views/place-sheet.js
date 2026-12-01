@@ -18,10 +18,10 @@ import { createQuickTimes } from './date-field.js';
 // kind: 'place'(기본) 또는 'note'(장소 없는 메모 항목). days를 주면 기존 항목을 다른 Day로 옮길 수 있다.
 // near: 검색 결과를 우선 보여줄 기준 좌표 (보통 그 날의 마지막 장소)
 // sharedText: 앱의 공유 시트로 받은 텍스트 (검색창에 붙여넣은 것처럼 처리)
-// estimate: 앞 장소 기준 추정 도착 시각 (시간 칸이 비어 있으면 "~14:20" 칩으로 한 번에 넣는다)
+// estimateFor(dayId): 그 Day 의 앞 장소 기준 추정 도착 시각 (시간 칸이 비어 있으면 "~14:20" 칩으로 한 번에 넣는다). 창에서 Day 를 바꾸면 다시 묻는다
 // siblings: 같은 예약에 연결된 다른 장소 아이디들 (숙소 체크인·숙박·체크아웃). 이 장소의 위치를 고치면 함께 고친다
 let sheetSeq = 0;
-export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = 'place', days = [], near = null, sharedText = null, siblings = [], estimate = null }) {
+export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = 'place', days = [], near = null, sharedText = null, siblings = [], estimateFor = null }) {
   const noteMode = kind === 'note' || place?.category === 'note';
   const draft = {
     category: place?.category ?? (noteMode ? 'note' : 'sight'),
@@ -40,7 +40,9 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
     ...days.map((d, i) => el('option', { value: d.id, selected: d.id === currentDayId, text: `Day ${i + 1} · ${formatShort(d.date)}` }))) : null;
   const chosenDayId = () => (daySelect ? (daySelect.value || null) : currentDayId);
   const time = el('input', { class: 'input', id: 'ps-time', type: 'time', value: place?.time ?? '' });
-  const quickTimes = createQuickTimes({ input: time, estimate: noteMode ? null : estimate }); // 시간 칸 아래 빠른 칩 (date-field.js)
+  const estimateAt = (d) => (noteMode || !estimateFor ? null : estimateFor(d));
+  const quickTimes = createQuickTimes({ input: time, estimate: estimateAt(chosenDayId()) }); // 시간 칸 아래 빠른 칩 (date-field.js)
+  daySelect?.addEventListener('change', () => quickTimes.setEstimate(estimateAt(chosenDayId())));
   const stay = el('input', { class: 'input', id: 'ps-stay', type: 'number', min: '0', step: '5', value: place?.stayMinutes ?? '', placeholder: '분' });
   const memo = el('textarea', { class: 'input', id: 'ps-memo', rows: '3', placeholder: '메모 (링크를 넣으면 바로 열 수 있어요)' });
   memo.value = place?.memo ?? '';

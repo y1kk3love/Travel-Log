@@ -328,6 +328,9 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .dt-time-row { display: flex; gap: 8px; align-items: center; }
 .dt-time-row .input { flex: 1; min-width: 0; }
 .dt-clear { flex-shrink: 0; }
+/* 날짜만 칸: 이름 줄 오른쪽에 작은 "지우기" (숨겨도 줄 높이가 그대로라 아래가 튀지 않게) */
+.date-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+.date-field-head .dt-clear { height: 26px; padding: 0 10px; font-size: var(--fs-xs); }
 .quick-times { display: flex; flex-wrap: wrap; gap: 8px; }
 .quick-times .chip { height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
 .photo-list { display: flex; flex-wrap: wrap; gap: 8px; }

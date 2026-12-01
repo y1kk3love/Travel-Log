@@ -617,3 +617,34 @@ test('지출: "다른 날" 칸을 비우면 날짜도 비워 저장한다 (칸�
   noProblems();
   await page.close();
 });
+
+test('지출: 여행 안 날짜도 "지우기"로 비워 날짜 없이 저장할 수 있다', async () => {
+  const page = await open('#/trip/T1/expenses', { now: '2026-12-01T10:00:00' });
+  await page.getByRole('button', { name: '지출 추가' }).click();
+  const dialog = page.locator('dialog[open]');
+  assert.equal(await activeDay(dialog, 'ex-date'), '2027-02-13');
+  await dialog.getByRole('button', { name: '지우기' }).click();
+  assert.equal(await activeDay(dialog, 'ex-date'), null);
+  assert.ok(await dialog.getByRole('button', { name: '지우기' }).isHidden(), '비우면 지우기는 숨는다');
+  await dialog.locator('#ex-title').fill('날짜 모르는 지출');
+  await dialog.locator('#ex-amount').fill('2000');
+  await dialog.getByRole('button', { name: '추가' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal((await docsNow(page, 'watchExpenses')).find((e) => e.title === '날짜 모르는 지출').date ?? null, null);
+  noProblems();
+  await page.close();
+});
+
+test('장소 창: 날짜(Day)를 바꾸면 추정 시각 칩도 그 날 기준으로 바뀐다', async () => {
+  const page = await open('#/trip/T1');
+  await page.locator('.tl-item[data-id="P4"]').waitFor(); // Day 1 끝: 호텔 체크인 18:00
+  await page.getByRole('button', { name: '장소 추가' }).first().click();
+  const sheet = page.locator('.sheet');
+  await sheet.locator('.quick-times').getByRole('button', { name: '~18:00' }).waitFor();
+  await sheet.locator('#ps-day').selectOption('D2'); // 후시미 이나리 08:30 + 120분
+  await sheet.locator('.quick-times').getByRole('button', { name: '~10:30' }).waitFor({ timeout: 2000 });
+  await sheet.locator('#ps-day').selectOption(''); // 보관함: 추정할 앞 장소가 없다
+  await page.waitForFunction(() => !document.querySelector('.sheet .quick-times')?.textContent.includes('~'), null, { timeout: 2000 });
+  noProblems();
+  await page.close();
+});

@@ -547,17 +547,19 @@ export function mount(content, ctx) {
     if (closeSheet) closeSheet();
     // 같은 예약(숙소 여러 박)에 연결된 다른 장소: 이 장소의 위치를 고치면 함께 고친다
     const siblings = place ? siblingPlaceIds(state.reservations, place.id).filter((id) => state.places.some((p) => p.id === id)) : [];
-    closeSheet = openPlaceSheet({ tripId, dayId, dayIndex, place, kind, days: state.days, near: nearFor(dayId ?? state.selectedDayId), sharedText, siblings, estimate: estimateFor(place, dayId) });
+    closeSheet = openPlaceSheet({ tripId, dayId, dayIndex, place, kind, days: state.days, near: nearFor(dayId ?? state.selectedDayId), sharedText, siblings, estimateFor: (target) => estimateFor(place, target) });
   }
 
-  // 시간 칸의 "~14:20" 칩: 있는 장소는 일정에 보이는 추정 도착 시각, 새 장소는 그 날 끝에 붙였을 때의 추정
+  // 시간 칸의 "~14:20" 칩 (장소 창이 고른 Day 마다 묻는다): 지금 있는 날이면 일정에 보이는 추정 도착 시각,
+  // 다른 날(새 장소이거나 다른 Day 로 옮김)이면 그 날 끝에 붙였을 때의 추정 (Day 를 옮기면 그 날 맨 뒤로 간다). 보관함은 없음
   function estimateFor(place, dayId) {
-    if (place) {
-      if (place.time || !place.dayId) return null;
-      const est = estimateTimes(placesOf(place.dayId)).find((t) => t.id === place.id);
+    if (!dayId) return null;
+    if (place?.dayId === dayId) {
+      if (place.time) return null;
+      const est = estimateTimes(placesOf(dayId)).find((t) => t.id === place.id);
       return est?.estimated ? est.time : null;
     }
-    return dayId ? newPlaceEstimate(placesOf(dayId)) : null;
+    return newPlaceEstimate(placesOf(dayId).filter((p) => p.id !== place?.id));
   }
 
   // 공유 화면에서 넘어왔으면 장소 추가 창을 열고 공유 텍스트를 검색창에 붙여넣는다 (앱 전용)

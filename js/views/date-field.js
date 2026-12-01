@@ -67,25 +67,29 @@ function dayChips({ id, dates, value, onPick }) {
   };
 }
 
-// 날짜만 칸 (지출 날짜 등)
+// 날짜만 칸 (지출 날짜 등). "지우기"는 이름 줄 오른쪽에 (값이 있을 때만) — 날짜 없이도 저장할 수 있다
 export function createDateField({ id, label, dates = [], value = '', onChange = null }) {
   let touched = false;
-  const chips = dayChips({
-    id, dates, value,
-    onPick: (d) => { touched = true; chips.set(d); onChange?.(d); },
-  });
+  const pick = (d) => { touched = true; chips.set(d); syncClear(); onChange?.(d); };
+  const chips = dayChips({ id, dates, value, onPick: pick });
+  const clearBtn = el('button', { type: 'button', class: 'btn btn-sm dt-clear', onClick: () => pick('') }, '지우기');
+  const syncClear = () => { clearBtn.hidden = !chips.value; };
+  syncClear();
   const group = el('div', { class: 'date-field', id, role: 'group', 'aria-labelledby': `${id}-label` }, chips.el);
-  const field = el('div', { class: 'field' }, el('label', { id: `${id}-label`, text: label }), group);
+  const field = el('div', { class: 'field' },
+    el('div', { class: 'date-field-head' }, el('label', { id: `${id}-label`, text: label }), clearBtn),
+    group);
   return {
     field,
     get value() { return chips.value; },
-    set(v) { chips.set(v); },
+    set(v) { chips.set(v); syncClear(); },
     get touched() { return touched; },
   };
 }
 
 // 시각 입력 아래 빠른 칩: 추정 시각("~14:20", 비어 있을 때만), 자주 쓰는 시각, 값이 있으면 +30분 · +1시간.
 // shift(분) 를 주면 +30분 · +1시간을 그쪽에 맡긴다 (날짜+시각 칸은 자정을 넘으면 날짜도 넘긴다)
+// setEstimate(): 기준이 바뀌면(장소 창에서 Day 를 바꿈) 추정 시각도 바꾼다
 export function createQuickTimes({ input, presets = [], estimate = null, shift = null }) {
   const row = el('div', { class: 'quick-times' });
   const pick = (t) => { input.value = t; fire(input); };
@@ -106,7 +110,7 @@ export function createQuickTimes({ input, presets = [], estimate = null, shift =
   }
   input.addEventListener('input', draw);
   draw();
-  return { el: row, redraw: draw };
+  return { el: row, redraw: draw, setEstimate(t) { estimate = t; draw(); } };
 }
 
 // 날짜+시각 칸 (예약 일시·체크아웃·도착). 둘 다 있어야 값이 되고, 하나만 있으면 missing() 이 빠진 쪽을 알려 준다
