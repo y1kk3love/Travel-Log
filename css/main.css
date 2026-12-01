@@ -118,6 +118,11 @@ textarea.input { height: auto; min-height: 88px; padding: 10px 12px; resize: ver
 
 /* ---- 대화상자 (iOS 알림창) ---- */
 dialog { border: 0; border-radius: var(--radius-lg); background: var(--sf); color: var(--ink); padding: 24px 20px 20px; width: min(420px, calc(100vw - 40px)); box-shadow: 0 20px 60px rgba(0, 0, 0, .22); }
+/* 대화상자도 보이는 영역(키보드 위) 가운데에 (viewport.js 의 --vv-top·--vv-h). 아래 .sheet-menu 는 자기 자리를 따로 정한다 */
+dialog:modal { inset-block: var(--vv-top, 0px) calc(100% - var(--vv-top, 0px) - var(--vv-h, 100%)); max-height: calc(var(--vv-h, 100dvh) - 32px); }
+/* 창이 열린 동안 뒤 페이지 스크롤을 잠근다 (viewport.js lockScroll). 넓은 화면(마우스)은 스크롤 막대가 사라져 흔들리지 않게 그대로 */
+html.scroll-locked { overscroll-behavior: none; }
+@media (max-width: 900px), (pointer: coarse) { html.scroll-locked, html.scroll-locked body { overflow: hidden; } }
 dialog::backdrop { background: rgba(0, 0, 0, .3); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 dialog[open] { animation: dialog-in .25s var(--ease-out); }
 @keyframes dialog-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
@@ -279,7 +284,8 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .pool-region { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0; color: var(--muted); padding: 16px 0 2px; }
 
 /* ---- 장소 창 (모바일: 아래에서 올라오는 시트, 데스크톱: 오른쪽 패널) ---- */
-.sheet-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0); z-index: 1100; display: flex; justify-content: flex-end; transition: background .35s var(--ease-out); }
+/* 보이는 영역(키보드 위)에 맞춘다: --vv-top·--vv-h 는 viewport.js 가 visualViewport 로 채운다 (없으면 화면 전체) */
+.sheet-overlay { position: fixed; inset: var(--vv-top, 0px) 0 calc(100% - var(--vv-top, 0px) - var(--vv-h, 100%)) 0; background: rgba(0, 0, 0, 0); z-index: 1100; display: flex; justify-content: flex-end; transition: background .35s var(--ease-out); }
 .sheet-overlay.open { background: rgba(0, 0, 0, .3); }
 .sheet { width: 460px; max-width: 100%; height: 100%; background: var(--sf); box-shadow: -12px 0 40px rgba(0, 0, 0, .14); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .45s var(--ease-sheet); }
 .sheet-overlay.open .sheet { transform: none; }
@@ -504,7 +510,7 @@ html[data-nav="same"]::view-transition-new(root) { animation-name: vt-fade-in; a
   .planner-panel { width: 100%; overflow: visible; padding: 0 16px 96px; }
   .day-tabs { top: 111px; /* 상단 바 56 + 여행 탭 55.5 */ margin: 0 -16px; padding: 10px 16px; background: var(--bar-bg-strong); backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px); }
   .sheet-overlay { align-items: flex-end; }
-  .sheet { width: 100%; height: auto; max-height: 92vh; border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: 0 -12px 40px rgba(0, 0, 0, .18); transform: translateY(100%); transition: transform .5s var(--ease-sheet); }
+  .sheet { width: 100%; height: auto; max-height: 92vh; max-height: calc(var(--vv-h, 100dvh) * .92); border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: 0 -12px 40px rgba(0, 0, 0, .18); transform: translateY(100%); transition: transform .5s var(--ease-sheet); }
   .sheet-overlay.open .sheet { transform: none; }
   .sheet-head { padding: 24px 16px 8px; }
   .sheet-head::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -20px; border-radius: 999px; background: var(--line); }

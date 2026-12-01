@@ -3,6 +3,7 @@ import { createOverlayStack } from './lib/overlays.js';
 import { singleFlight } from './lib/single-flight.js';
 import { reduceMotion, haptic } from './motion.js';
 import { toast, raiseToasts } from './toast.js';
+import { lockScroll, unlockScroll } from './viewport.js';
 
 // 열린 창(대화상자·장소 시트·사진 확대) 목록. 안드로이드 뒤로가기는 맨 위 창부터 닫는다.
 export const overlays = createOverlayStack();
@@ -162,9 +163,10 @@ export function openModal(dialog) {
   const entry = overlays.push(() => dialog.close());
   window.addEventListener('hashchange', onRoute);
   // 닫히는 움직임(css 의 dialog:not([open]))이 끝난 뒤에 지운다
-  dialog.addEventListener('close', () => { entry.release(); window.removeEventListener('hashchange', onRoute); setTimeout(() => dialog.remove(), reduceMotion() ? 0 : 170); });
+  dialog.addEventListener('close', () => { entry.release(); unlockScroll(); window.removeEventListener('hashchange', onRoute); setTimeout(() => dialog.remove(), reduceMotion() ? 0 : 170); });
   document.body.append(dialog);
   dialog.showModal();
+  lockScroll(); // 창이 열린 동안 뒤 페이지가 스크롤되지 않게
   raiseToasts(document.getElementById('toast-root')); // 떠 있던 알림은 새 창 위로
 }
 

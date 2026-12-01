@@ -6,6 +6,7 @@ import { googleMapsPlaceUrl, googleMapsDirectionsUrl } from '../lib/coords.js';
 import { changedFields, hasChanges } from '../lib/changes.js';
 import { formatShort } from '../lib/dates.js';
 import { sheetBackdrop, restyle } from '../motion.js';
+import { lockScroll, unlockScroll } from '../viewport.js';
 import { enableSwipeClose } from '../sheet-swipe.js';
 import { createLocationField } from './place-location.js';
 import { createPhotoSection } from './place-photos.js';
@@ -123,6 +124,7 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
     document.removeEventListener('keydown', onKey);
     photos?.dispose();
     if (app) app.inert = false;
+    unlockScroll();
     // 저장하면 일정이 다시 그려져 연 버튼이 새 것으로 바뀌므로, 한 박자 뒤에 지금 화면의 그 항목을 찾아 돌려준다
     requestAnimationFrame(() => {
       if (document.querySelector('.sheet-overlay.open')) return; // 그 사이 다른 창이 열렸다
@@ -239,6 +241,7 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
   overlay.append(form);
   document.body.append(overlay);
   if (app) app.inert = true;
+  lockScroll(); // 창이 열린 동안 뒤 페이지가 스크롤되지 않게 (iOS 에서 창이 상하좌우로 끌려 다니던 것)
   restyle(form);
   overlay.classList.add('open');
   backdrop.open();

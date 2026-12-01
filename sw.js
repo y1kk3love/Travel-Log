@@ -77,6 +77,7 @@ const PRECACHE = [
   "js/toast.js",
   "js/ui.js",
   "js/update-check.js",
+  "js/viewport.js",
   "js/views/account-menu.js",
   "js/views/action-menu.js",
   "js/views/admin.js",

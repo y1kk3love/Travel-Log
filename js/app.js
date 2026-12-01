@@ -14,11 +14,13 @@ import * as tripsView from './views/trips.js';
 import * as tripView from './views/trip.js';
 import * as adminView from './views/admin.js';
 import { installImageFade } from './motion.js';
+import { trackVisualViewport } from './viewport.js';
 
 // 여기까지 왔으면 모듈이 모두 이어져 앱이 시작한 것이다 (js/boot-guard.js 는 그 전의 실패에만 다시 연다)
 window.__tlBooted = true;
 const app = document.getElementById('app');
 installImageFade(); // 사진이 뚝 뜨지 않고 부드럽게
+trackVisualViewport(); // 키보드가 올라오면 창을 보이는 영역(키보드 위)에 둔다 (iOS 사파리)
 
 // 오프라인에서 한 변경은 연결된 뒤 서버에 올라간다. 그때 거절되면(권한·크기 등) 기기 화면에서도 되돌려지므로 알려 준다.
 onLateWriteError((err) => {

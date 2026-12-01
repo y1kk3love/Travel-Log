@@ -343,3 +343,57 @@ test('숙소 예약: 위치를 넣으면 날마다 생기는 일정에 같은 �
   await page.close();
 });
 
+test('창이 열린 동안 뒤 페이지는 스크롤되지 않고, 닫으면 다시 스크롤된다 (iOS 에서 창 전체가 끌려 다니던 것)', async () => {
+  const page = await open('#/trip/T1', { width: 390, height: 640 });
+  await page.locator('.tl-item[data-id="P2"]').waitFor();
+  await page.getByRole('button', { name: '장소 추가' }).first().click();
+  await page.locator('.sheet-overlay.open').waitFor();
+  await page.waitForTimeout(600);
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(195, 80); // 창 바깥(어두운 곳)에서 굴려도
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => window.scrollY), before, '뒤 페이지가 움직이면 안 된다');
+  await page.keyboard.press('Escape');
+  await page.locator('.sheet-overlay').waitFor({ state: 'detached' });
+  await page.mouse.wheel(0, 400);
+  await page.waitForFunction((y) => window.scrollY > y, before);
+  noProblems();
+  await page.close();
+});
+
+test('키보드가 올라와 보이는 영역이 줄면, 장소 창은 그 영역 안(키보드 위)에 머문다 (iOS 에서 창 전체가 밀려 올라가던 것)', async () => {
+  problems.length = 0;
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.route((url) => url.hostname !== '127.0.0.1', (route) => route.abort());
+  page.on('pageerror', (err) => problems.push(String(err)));
+  // iOS 는 키보드가 올라와도 화면(레이아웃) 크기는 그대로고, 보이는 영역(visualViewport)만 줄고 위로 밀린다. 그걸 흉내 낸다
+  await page.addInitScript(() => {
+    const vv = new EventTarget();
+    Object.assign(vv, { width: 390, height: 844, offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+    window.__keyboard = (height, offsetTop) => { vv.height = height; vv.offsetTop = offsetTop; vv.dispatchEvent(new Event('resize')); };
+  });
+  await page.goto(base + '#/trip/T1');
+  await page.locator('.tl-item[data-id="P2"]').waitFor();
+  await page.getByRole('button', { name: '장소 추가' }).first().click();
+  await page.locator('.sheet-overlay.open').waitFor();
+  await page.evaluate(() => window.__keyboard(480, 150)); // 키보드 364px, 사파리가 보이는 영역을 150px 내린 상태
+  await page.waitForTimeout(700);
+  const r = await page.evaluate(() => {
+    const o = document.querySelector('.sheet-overlay').getBoundingClientRect();
+    const s = document.querySelector('.sheet').getBoundingClientRect();
+    const f = document.activeElement.getBoundingClientRect();
+    return { oTop: Math.round(o.top), oBottom: Math.round(o.bottom), sTop: Math.round(s.top), sBottom: Math.round(s.bottom), fBottom: Math.round(f.bottom), active: document.activeElement.id };
+  });
+  assert.equal(r.oTop, 150, '창 배경은 보이는 영역 위끝부터');
+  assert.equal(r.oBottom, 630, '보이는 영역 아래끝(키보드 위)까지');
+  assert.ok(r.sTop >= 150 && r.sBottom <= 630, `장소 창이 보이는 영역 안에 있다 ${JSON.stringify(r)}`);
+  assert.ok(r.fBottom <= 630, `커서가 있는 칸(${r.active})이 키보드에 가리지 않는다`);
+  await page.evaluate(() => window.__keyboard(844, 0)); // 키보드가 내려가면 원래대로
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => Math.round(document.querySelector('.sheet-overlay').getBoundingClientRect().bottom)), 844);
+  noProblems();
+  await page.close();
+});
+
