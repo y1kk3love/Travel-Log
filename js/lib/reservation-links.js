@@ -24,3 +24,33 @@ export function withoutPlaces(r, placeIds) {
 export function linkFields(ids) {
   return { linkedPlaceIds: ids, linkedPlaceId: ids[0] ?? null };
 }
+
+// ---- 같은 예약의 장소끼리 위치 맞추기 ----
+// 숙소 예약은 체크인·숙박·체크아웃 장소를 날마다 따로 만든다. 같은 호텔이므로 위치(좌표·주소·구글 장소 ID)는 함께 움직인다.
+
+// 이 장소와 같은 예약에 연결된 다른 장소들 (두 예약에 걸치면 둘 다)
+export function siblingPlaceIds(reservations, placeId) {
+  const out = new Set();
+  for (const r of reservations ?? []) {
+    const ids = linkedIds(r);
+    if (ids.includes(placeId)) ids.forEach((id) => out.add(id));
+  }
+  out.delete(placeId);
+  return [...out];
+}
+
+const pickLocation = (p) => ({ lat: p.lat, lng: p.lng, address: p.address ?? null, placeId: p.placeId ?? null });
+
+// 연결된 장소 중 위치가 있는 첫 곳의 위치 { lat, lng, address, placeId } (예약 창에 처음 보여 줄 값). 없으면 null
+export function sharedLocation(places, ids) {
+  for (const id of ids ?? []) {
+    const p = (places ?? []).find((x) => x.id === id);
+    if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng)) return pickLocation(p);
+  }
+  return null;
+}
+
+// 두 위치가 같은가 (없는 값과 null 은 같게 본다)
+export function sameLocation(a, b) {
+  return ['lat', 'lng', 'address', 'placeId'].every((k) => (a?.[k] ?? null) === (b?.[k] ?? null));
+}

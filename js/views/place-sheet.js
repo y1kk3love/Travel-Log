@@ -1,5 +1,6 @@
 import { el, toast, confirmDialog, icon, overlays, CATEGORY_LABELS, CATEGORY_ORDER, onSubmit, linkedText } from '../ui.js';
-import { addPlace, updatePlace, deletePlace, movePlaceToDay } from '../db.js';
+import { addPlace, updatePlace, deletePlace, movePlaceToDay, setPlacesLocation } from '../db.js';
+import { sameLocation } from '../lib/reservation-links.js';
 import { extractLinks, shortLabel } from '../lib/text.js';
 import { googleMapsPlaceUrl, googleMapsDirectionsUrl } from '../lib/coords.js';
 import { changedFields, hasChanges } from '../lib/changes.js';
@@ -15,8 +16,9 @@ import { createPhotoSection } from './place-photos.js';
 // kind: 'place'(기본) 또는 'note'(장소 없는 메모 항목). days를 주면 기존 항목을 다른 Day로 옮길 수 있다.
 // near: 검색 결과를 우선 보여줄 기준 좌표 (보통 그 날의 마지막 장소)
 // sharedText: 앱의 공유 시트로 받은 텍스트 (검색창에 붙여넣은 것처럼 처리)
+// siblings: 같은 예약에 연결된 다른 장소 아이디들 (숙소 체크인·숙박·체크아웃). 이 장소의 위치를 고치면 함께 고친다
 let sheetSeq = 0;
-export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = 'place', days = [], near = null, sharedText = null }) {
+export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = 'place', days = [], near = null, sharedText = null, siblings = [] }) {
   const noteMode = kind === 'note' || place?.category === 'note';
   const draft = {
     category: place?.category ?? (noteMode ? 'note' : 'sight'),
@@ -27,11 +29,11 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
   const markDirty = () => { dirty = true; };
 
   const name = el('input', { class: 'input', id: 'ps-name', value: place?.name ?? '', required: true, placeholder: noteMode ? '예: 점심 먹기, 12시까지 공항으로' : '장소 이름' });
-  // 날짜 선택: 장소는 "보관함(날짜 미정)"에 둘 수도 있다. 메모 항목은 기존 것만 다른 Day 로 옮긴다.
+  // 날짜 선택: "보관함(날짜 미정)"에 둘 수도 있다. 메모 항목은 기존 것만 다른 Day·보관함으로 옮긴다 (새 메모는 그 날에 생긴다).
   const currentDayId = place ? (place.dayId ?? null) : (dayId ?? null);
-  const showDaySelect = noteMode ? (place && days.length > 1) : days.length > 0;
+  const showDaySelect = noteMode ? (!!place && days.length > 0) : days.length > 0;
   const daySelect = showDaySelect ? el('select', { class: 'input', id: 'ps-day' },
-    ...(noteMode ? [] : [el('option', { value: '', selected: currentDayId == null, text: '보관함 (날짜 미정)' })]),
+    el('option', { value: '', selected: currentDayId == null, text: '보관함 (날짜 미정)' }),
     ...days.map((d, i) => el('option', { value: d.id, selected: d.id === currentDayId, text: `Day ${i + 1} · ${formatShort(d.date)}` }))) : null;
   const chosenDayId = () => (daySelect ? (daySelect.value || null) : currentDayId);
   const time = el('input', { class: 'input', id: 'ps-time', type: 'time', value: place?.time ?? '' });
@@ -78,7 +80,7 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
   }
 
   // ---- 편집 폼 ----
-  const dayField = daySelect ? el('div', { class: 'field' }, el('label', { for: 'ps-day', text: noteMode ? '날짜 (다른 Day로 옮기기)' : '날짜' }), daySelect) : null;
+  const dayField = daySelect ? el('div', { class: 'field' }, el('label', { for: 'ps-day', text: noteMode ? '날짜 (다른 Day·보관함으로 옮기기)' : '날짜' }), daySelect) : null;
   const editBox = noteMode
     ? el('div', { class: 'place-edit' },
       el('div', { class: 'field' }, el('label', { for: 'ps-name', text: '메모 내용' }), name),
@@ -169,10 +171,16 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
     try {
       const target = chosenDayId();
       const moved = place && target !== (place.dayId ?? null);
+      let synced = 0;
       if (place) {
         const changes = changedFields(base, data);
         if (hasChanges(changes)) await updatePlace(tripId, place.id, changes);
         if (moved) await movePlaceToDay(tripId, place.id, target);
+        // 같은 예약(숙소 여러 박)의 다른 날 장소도 같은 위치로
+        if (!noteMode && siblings.length && data.lat != null && !sameLocation(base, data)) {
+          await setPlacesLocation(tripId, siblings, data);
+          synced = siblings.length;
+        }
       } else if (createdId) {
         await updatePlace(tripId, createdId, data);
         if (target !== createdDayId) { await movePlaceToDay(tripId, createdId, target); createdDayId = target; }
@@ -183,7 +191,7 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
         if (photos?.hasPending()) await photos.uploadPending(createdId);
       }
       close(); // 먼저 닫아야 알림이 (내려가는) 시트 버튼 위가 아닌 제자리에 뜬다
-      toast(place ? (moved ? (target ? '다른 날로 옮겼어요' : '보관함으로 옮겼어요') : '저장했어요')
+      toast(place ? (moved ? (target ? '다른 날로 옮겼어요' : '보관함으로 옮겼어요') : (synced ? `저장했어요 · 같은 예약의 다른 날 ${synced}곳도 위치를 맞췄어요` : '저장했어요'))
         : (noteMode ? '메모를 추가했어요' : (target ? '일정에 추가했어요' : '보관함에 담았어요')));
     } catch (err) {
       console.error(err);
@@ -194,11 +202,12 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
   let createdId = null;
   let createdDayId = null;
 
-  // 보기 ↔ 편집. 버튼 줄도 함께 바뀐다: 보기는 [닫기] [편집], 편집은 [삭제] … [취소] [저장]
+  // 보기 ↔ 편집. 버튼 줄도 함께 바뀐다: 보기는 [삭제] … [닫기] [편집], 편집은 [삭제] … [취소] [저장]
+  // 삭제는 보기 화면에도 둔다 (편집까지 들어가야 지울 수 있으면 너무 깊다)
   const deleteBtn = place ? el('button', {
     type: 'button', class: 'btn btn-danger',
     onClick: async () => {
-      if (!(await confirmDialog(`'${place.name}'을(를) 일정에서 삭제할까요?`))) return;
+      if (!(await confirmDialog(`'${place.name || (noteMode ? '메모' : '이 장소')}'을(를) 삭제할까요?`))) return;
       try { await deletePlace(tripId, place.id); close(); toast('삭제했어요'); }
       catch (err) { console.error(err); toast('삭제하지 못했어요', { kind: 'error' }); }
     },
@@ -217,7 +226,7 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
     editBox.hidden = viewing;
     heading.textContent = viewing ? (place.name || (noteMode ? '메모' : '(이름 없음)')) : editTitle;
     foot.replaceChildren(...(viewing
-      ? [el('span'), el('div', { class: 'sheet-foot-right' }, closeBtn, editBtn)]
+      ? [deleteBtn, el('div', { class: 'sheet-foot-right' }, closeBtn, editBtn)]
       : [deleteBtn, el('div', { class: 'sheet-foot-right' }, cancelBtn, saveBtn)]));
     if (!viewing && place) { body.scrollTop = 0; form.focus({ preventScroll: true }); }
   }

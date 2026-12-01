@@ -358,6 +358,24 @@ export async function movePlaceToDay(tripId, placeId, dayId) {
   await save(updateDoc(doc(sub(tripId, 'places'), placeId), { dayId, order: nextOrder(sameDay) }));
 }
 
+// 일정의 장소·메모 여러 개를 보관함(날짜 미정)으로. 준 순서대로 보관함 맨 뒤에 붙는다 (한 배치)
+export async function movePlacesToPool(tripId, placeIds) {
+  if (!placeIds.length) return;
+  const pooled = docsOf(await readDocs(query(sub(tripId, 'places'), where('dayId', '==', null))));
+  let order = nextOrder(pooled);
+  const batch = writeBatch(db);
+  for (const id of placeIds) batch.update(doc(sub(tripId, 'places'), id), { dayId: null, order: order++ });
+  await save(batch.commit());
+}
+
+// 같은 위치를 여러 장소에 (같은 예약의 체크인·숙박·체크아웃은 한 호텔이다). 위치 필드만 고친다
+export async function setPlacesLocation(tripId, placeIds, { lat, lng, address = null, placeId = null }) {
+  if (!placeIds.length) return;
+  const batch = writeBatch(db);
+  for (const id of placeIds) batch.update(doc(sub(tripId, 'places'), id), { lat, lng, address, placeId });
+  await save(batch.commit());
+}
+
 // ---------- photos ----------
 // 사진은 긴 변 1280px JPEG 바이트를 Firestore 문서에 직접 저장한다 (Storage는 카드 등록이 필요해서 쓰지 않는다).
 // trips/{tripId}/photos/{photoId}: { placeId, data: Bytes, width, height, size, createdAt } (size 는 바이트 길이, 예전 사진엔 없음)

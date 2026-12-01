@@ -1,15 +1,16 @@
 import { el, clear, toast, confirmDialog, openModal, icon, linkedText, openLightbox, onSubmit, tabHead } from '../ui.js';
 import {
   watchReservations, saveReservation, deleteReservation, watchPlaces, watchDays,
-  addReservationFile, getReservationFile, deleteReservationFile, FILE_MAX_BYTES, updatePlace,
+  addReservationFile, getReservationFile, deleteReservationFile, FILE_MAX_BYTES, updatePlace, setPlacesLocation,
 } from '../db.js';
+import { createLocationField } from './place-location.js';
 import { parseFlightNumber, airlineName, flightradarUrl, parseRoute, airportCode, flightDuration, airportSuggestions, flightTitle, flightProgress, airportTimeZone } from '../lib/flight.js';
 import { placesFromReservation } from '../lib/reservation-place.js';
 import { orderForTime } from '../lib/order.js';
 import { compressImage } from '../photo.js';
 import { diffDays } from '../lib/dates.js';
 import { safeFileType } from '../lib/file-type.js';
-import { linkedIds, chooseLink, linkFields } from '../lib/reservation-links.js';
+import { linkedIds, chooseLink, linkFields, sharedLocation, sameLocation } from '../lib/reservation-links.js';
 import { changedFields, hasChanges } from '../lib/changes.js';
 import { enter, skeleton } from '../motion.js';
 
@@ -293,7 +294,7 @@ function openDialog(tripId, state, existing = null) {
       el('a', { href: flightradarUrl(parsed.iata), target: '_blank', rel: 'noopener', class: 'link-accent', text: 'Flightradar24에서 보기' }));
   }
   flight.addEventListener('input', drawFlightHint);
-  type.addEventListener('change', () => { flightField.hidden = type.value !== 'flight'; checkoutField.hidden = type.value !== 'stay'; });
+  type.addEventListener('change', () => { flightField.hidden = type.value !== 'flight'; checkoutField.hidden = type.value !== 'stay'; locationBox.hidden = type.value === 'flight'; });
   drawFlightHint();
   const datetime = el('input', { class: 'input', id: 'rs-datetime', type: 'datetime-local', value: existing?.datetime ?? '' });
   // 숙소만: 체크아웃. 있으면 체크인~체크아웃 기간의 Day 마다 일정을 만든다
@@ -306,6 +307,16 @@ function openDialog(tripId, state, existing = null) {
   note.value = existing?.note ?? '';
   // 지금 연결(숙소 여러 박이면 여러 개). 목록에는 첫 연결이 선택돼 보이고, 그대로 두면 여러 박 연결을 지킨다
   const currentLinks = existing ? linkedIds(existing).filter((id) => state.places.some((p) => p.id === id)) : [];
+  // 위치 (항공 말고): 숙소·식당을 장소 창과 같은 검색 칸으로 찾는다. 일정에 만들어지는 장소에 들어가고,
+  // 이미 연결된 일정이 있으면 그 장소들(숙소면 날마다의 체크인·숙박·체크아웃)이 모두 이 위치로 바뀐다.
+  // 위치는 예약 문서가 아니라 연결된 장소에 저장한다 (지도·동선·날씨가 장소의 위치를 쓴다)
+  const initialLoc = sharedLocation(state.places, currentLinks);
+  const loc = { lat: initialLoc?.lat ?? null, lng: initialLoc?.lng ?? null, address: initialLoc?.address ?? null, placeId: initialLoc?.placeId ?? null };
+  const lastWithCoords = state.places.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)).at(-1);
+  const locField = createLocationField({ draft: loc, name: title, near: lastWithCoords ? { lat: lastWithCoords.lat, lng: lastWithCoords.lng } : null, onDirty: () => {} });
+  const locationBox = el('div', { class: 'rs-location', hidden: (existing?.type ?? 'etc') === 'flight' },
+    locField.field,
+    el('p', { class: 'muted ps-hint', text: '일정에 만들어지는 장소에 이 위치가 들어가요. 연결된 일정이 있으면 그 장소들의 위치도 함께 바뀌어요.' }));
   const linked = el('select', { class: 'input', id: 'rs-linked' },
     el('option', { value: '', text: '연결 안 함' }),
     ...state.places.map((p) => el('option', { value: p.id, selected: currentLinks[0] === p.id, text: placeLabel(state, p.id) })));
@@ -323,6 +334,7 @@ function openDialog(tripId, state, existing = null) {
         el('div', { class: 'field' }, el('label', { for: 'rs-datetime', text: '일시' }), datetime)),
       flightField, checkoutField,
       el('div', { class: 'field' }, el('label', { for: 'rs-title', text: '제목' }), title),
+      locationBox,
       el('div', { class: 'field' }, el('label', { for: 'rs-code', text: '예약번호' }), code),
       el('div', { class: 'field' }, el('label', { for: 'rs-note', text: '메모' }), note),
       el('div', { class: 'field' }, el('label', { for: 'rs-linked', text: '연결된 일정' }), linked, autoField)),
@@ -345,13 +357,14 @@ function openDialog(tripId, state, existing = null) {
       ...linkFields(chooseLink(currentLinks, linked.value)), flightNumber: parsedFlight ? parsedFlight.iata : null,
     };
     if (!data.title) { toast('제목을 입력해 주세요', { kind: 'error' }); return; }
+    const place = !isFlight && loc.lat != null ? { lat: loc.lat, lng: loc.lng, address: loc.address, placeId: loc.placeId } : null;
     try {
       const specs = placesFromReservation(data, state.days, { places: state.places }); // 항공은 여행 장소들과 가까운 공항 좌표를 붙인다
       let newPlaces = [];
       if (!data.linkedPlaceIds.length && data.datetime && autoAdd.checked) {
         // 새로 연결: 해당 Day 마다 시각 순서로 장소를 만들고 전부 연결 (숙소는 기간만큼 여러 개). 예약과 한 배치로 저장한다
         if (!specs.length) toast('그 날짜의 Day 가 없어 일정에는 넣지 않았어요', { ms: 4000 });
-        else newPlaces = specs.map((spec) => ({ ...spec, order: orderForTime(state.places.filter((p) => p.dayId === spec.dayId), spec.time) }));
+        else newPlaces = specs.map((spec) => ({ ...spec, ...(place ?? {}), order: orderForTime(state.places.filter((p) => p.dayId === spec.dayId), spec.time) }));
       } else if (currentLinks.length === 1 && data.linkedPlaceIds.length === 1 && data.linkedPlaceId === currentLinks[0] && data.datetime !== existing.datetime && specs[0]) {
         // 하나짜리 연결에서 일시를 고쳤으면 연결된 일정의 시각(날짜가 바뀌면 Day 도)을 따라 옮긴다. 여러 개짜리는 손대지 않는다
         await updatePlace(tripId, data.linkedPlaceId, { time: specs[0].time, dayId: specs[0].dayId });
@@ -359,6 +372,8 @@ function openDialog(tripId, state, existing = null) {
       // 있는 예약은 바꾼 필드만 저장한다 (그 사이 동행이 고친 메모·예약번호를 옛 값으로 덮어쓰지 않게)
       const payload = existing ? changedFields(existing, data) : data;
       if (!existing || hasChanges(payload) || newPlaces.length) await saveReservation(tripId, existing?.id ?? null, payload, newPlaces);
+      // 위치를 고쳤으면 연결된 일정 장소들(숙소 여러 박이면 전부)도 같은 위치로
+      if (place && !newPlaces.length && data.linkedPlaceIds.length && !sameLocation(place, initialLoc)) await setPlacesLocation(tripId, data.linkedPlaceIds, place);
       if (newPlaces.length) {
         const dayNums = newPlaces.map((p) => state.days.findIndex((d) => d.id === p.dayId) + 1);
         toast(newPlaces.length === 1 ? `Day ${dayNums[0]} 일정에 넣었어요` : `Day ${dayNums[0]}~${dayNums[dayNums.length - 1]} 일정에 ${newPlaces.length}개 넣었어요`);

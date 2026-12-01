@@ -258,3 +258,88 @@ test('지출: 정산 영수증에서 이름을 눌러 이미 보낸 돈을 적�
   noProblems();
   await page.close();
 });
+
+// 페이지 안의 가짜 데이터(harness/fake-db.js)를 읽는다. 화면 밖에서 저장된 값을 확인할 때
+const placesNow = (page) => page.evaluate(async () => {
+  const db = await import('/js/db.js');
+  return new Promise((resolve) => { const stop = db.watchPlaces('T1', (list) => { resolve(list); setTimeout(() => stop?.(), 0); }); });
+});
+
+test('장소 보기: 편집을 누르지 않고 보기 화면에서 바로 삭제한다', async () => {
+  const page = await open('#/trip/T1');
+  await page.locator('.tl-item[data-id="P2"] .tl-open').click();
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: '삭제' }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: '삭제' }).click(); // 확인 창
+  await page.locator('.sheet-overlay').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.tl-item[data-id="P2"]').count(), 0);
+  noProblems();
+  await page.close();
+});
+
+test('일정 → 보관함: 장소를 끌어 "가고 싶은 곳"에 놓으면 날짜가 빠져 보관함으로 간다', async () => {
+  const page = await open('#/trip/T1', { width: 390, height: 1400 });
+  const handle = page.locator('.tl-item[data-id="P2"] .drag-handle');
+  await handle.waitFor();
+  await page.waitForTimeout(700);
+  const box = await handle.boundingBox();
+  const pool = await page.locator('.pool-head').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, pool.y + pool.height / 2, { steps: 8 });
+  assert.ok(await page.locator('.pool.drop-target').count(), '보관함 위에 오면 놓을 자리로 표시한다');
+  await page.mouse.up();
+  await page.locator('.pool-item[data-id="P2"]').waitFor();
+  assert.equal(await page.locator('.timeline .tl-item[data-id="P2"]').count(), 0);
+  noProblems();
+  await page.close();
+});
+
+test('일정 → 보관함: Day 메뉴에서 여러 개를 골라 한 번에 보낸다 (메모도)', async () => {
+  const page = await open('#/trip/T1');
+  await page.locator('.day-more').click();
+  await page.getByRole('button', { name: '골라서 보관함으로 보내기' }).click();
+  await page.locator('.tl-item[data-id="P2"] .tl-select').check();
+  await page.locator('.tl-item[data-id="P3"] .tl-select').check();
+  assert.match(await page.locator('.select-bar').textContent(), /2개 고름/);
+  await page.locator('.select-bar').getByRole('button', { name: '보관함으로' }).click();
+  await page.locator('.pool-item[data-id="P3"]').waitFor(); // 메모도 보관함에 보인다
+  await page.locator('.pool-item[data-id="P2"]').waitFor();
+  assert.deepEqual(await texts(page, '.timeline .tl-item .tl-name'), ['간사이 국제공항 (KIX)', '호텔 체크인']);
+  assert.equal(await page.locator('.select-bar').count(), 0, '보내고 나면 고르기 모드가 끝난다');
+  noProblems();
+  await page.close();
+});
+
+test('숙소 예약: 위치를 넣으면 날마다 생기는 일정에 같은 위치가 들어가고, 한 곳을 고치면 같은 예약의 다른 날도 바뀐다', async () => {
+  const page = await open('#/trip/T1/reservations');
+  await page.getByRole('button', { name: '예약 추가' }).click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('#rs-type').selectOption('stay');
+  await dialog.locator('#rs-datetime').fill('2027-02-14T15:00');
+  await dialog.locator('#rs-checkout').fill('2027-02-16T11:00');
+  await dialog.locator('#rs-title').fill('난바 호텔');
+  await dialog.locator('#ps-search').fill('34.6687, 135.5013'); // "위도, 경도" 는 검색 없이 바로 위치가 된다
+  await dialog.locator('.ps-location', { hasText: '위치 설정됨' }).waitFor();
+  await dialog.getByRole('button', { name: '추가' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  let stays = (await placesNow(page)).filter((p) => p.name.startsWith('난바 호텔'));
+  assert.equal(stays.length, 3, '체크인·숙박·체크아웃');
+  assert.ok(stays.every((p) => p.lat === 34.6687 && p.lng === 135.5013), '세 곳 모두 같은 위치');
+  // 장소 창에서 한 곳(숙박)의 위치를 고치면 나머지 두 곳도 따라간다
+  const night = stays.find((p) => p.name.endsWith('숙박'));
+  await page.goto(page.url().replace(/#.*$/, `#/trip/T1/planner/${night.id}`));
+  await page.locator(`.tl-item[data-id="${night.id}"] .tl-open`).click();
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: '편집' }).click();
+  await sheet.locator('#ps-search').fill('34.6655, 135.5010');
+  await sheet.locator('.ps-location', { hasText: '34.6655' }).waitFor();
+  await sheet.getByRole('button', { name: '저장' }).click();
+  await page.locator('.sheet-overlay').waitFor({ state: 'detached' });
+  await page.waitForTimeout(300);
+  stays = (await placesNow(page)).filter((p) => p.name.startsWith('난바 호텔'));
+  assert.ok(stays.every((p) => p.lat === 34.6655 && p.lng === 135.501), '같은 예약의 세 곳이 함께 바뀐다');
+  noProblems();
+  await page.close();
+});
+

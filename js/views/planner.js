@@ -1,5 +1,5 @@
 import { el, toast, confirmDialog, icon, CATEGORY_LABELS, linkedText } from '../ui.js';
-import { watchDays, watchPlaces, addDay, deleteDay, reorderPlaces, watchReservations, movePlaceToDay } from '../db.js';
+import { watchDays, watchPlaces, addDay, deleteDay, reorderPlaces, watchReservations, movePlaceToDay, movePlacesToPool } from '../db.js';
 import { formatShort } from '../lib/dates.js';
 import { legLabel, hasCoords, distanceKm, locateErrorMessage } from '../lib/geo.js';
 import { isNative } from '../native.js';
@@ -14,7 +14,7 @@ import { estimateTimes, pickNext } from '../lib/timeline.js';
 import { weatherLabel, pickDayLocation, forecastWindow } from '../lib/weather.js';
 import { fetchDailyForecast } from '../weather.js';
 import { toDateStr } from '../lib/dates.js';
-import { linkedIds } from '../lib/reservation-links.js';
+import { linkedIds, siblingPlaceIds } from '../lib/reservation-links.js';
 import { poolPlaces as pooledOf, poolCategories, groupPool } from '../lib/pool.js';
 import { slideDir } from '../lib/motion.js';
 import { edgeScroll, dropIndex } from '../lib/gesture.js';
@@ -33,6 +33,7 @@ export function mount(content, ctx) {
     days: [], places: [], reservations: [], selectedDayId: null, showAll: false, dragging: false, pending: false,
     focusPlaceId: ctx.placeId ?? null, lastFitKey: null, highlightId: null, poolOpen: true, poolCategory: null,
     pendingOpen: null, // Day 목록이 오기 전에 openSheet 가 불리면 여기 담아 두었다가 연다
+    selecting: false, selected: new Set(), // "골라서 보관함으로 보내기": 고르는 중인지, 고른 장소·메모
   };
   let closeSheet = null;
 
@@ -105,6 +106,7 @@ export function mount(content, ctx) {
     // 뒤 날로 가면 오른쪽에서, 앞 날로 가면 왼쪽에서 일정이 밀려 들어온다
     state.slideDir = slideDir(state.days.findIndex((d) => d.id === state.selectedDayId), state.days.findIndex((d) => d.id === dayId));
     state.selectedDayId = dayId;
+    state.selecting = false; // 고르기는 그 날 안에서만
     drawTabs();
     drawDay();
     drawMap();
@@ -189,6 +191,9 @@ export function mount(content, ctx) {
           onClick: (e) => openActionMenu({
             title: `Day ${dayIndex + 1} · ${formatShort(day.date)}`, anchor: e.currentTarget,
             items: [{
+              icon: 'check', label: '골라서 보관함으로 보내기', disabled: !places.length,
+              onClick: () => { state.selecting = true; state.selected = new Set(); drawDay(); },
+            }, {
               icon: 'trash', label: state.days.length <= 1 ? '이 날 삭제 (마지막 날은 지울 수 없어요)' : '이 날 삭제', danger: true, disabled: state.days.length <= 1,
               onClick: async () => {
                 const notes = places.length - placeCount;
@@ -222,8 +227,8 @@ export function mount(content, ctx) {
       list.append(timelineItem(p, i, times[i]));
     });
     if (!places.length) list.append(el('p', { class: 'muted tl-empty', text: '아직 장소가 없어요. 아래에서 추가해 보세요.' }));
-    dayBox.replaceChildren(head, bannerSlot, list,
-      el('div', { class: 'tl-actions' },
+    dayBox.replaceChildren(head, bannerSlot, ...(state.selecting ? [selectBar(places)] : []), list,
+      state.selecting ? '' : el('div', { class: 'tl-actions' },
         el('button', { class: 'btn btn-tint', onClick: () => openSheet({ dayId: day.id, dayIndex }) }, icon('plus'), '장소 추가'),
         el('button', { class: 'btn btn-tint', onClick: () => openSheet({ dayId: day.id, dayIndex, kind: 'note' }) }, icon('edit'), '메모 추가')));
     // 오늘 모드: 오늘 Day 면 지금 시각 기준으로 다음 목적지를 위에 띄우고 항목에 표시한다
@@ -234,6 +239,40 @@ export function mount(content, ctx) {
     if (dir) { slideIn(list, dir); tabsBox.querySelector('.day-tab.active')?.classList.add('pop'); }
     enableDrag(list, places);
   }
+
+  // ---- 골라서 보관함으로: 그 날 장소·메모를 체크해 한 번에 보관함(날짜 미정)으로 ----
+  function selectBar(places) {
+    const ids = new Set(places.map((p) => p.id));
+    state.selected = new Set([...state.selected].filter((id) => ids.has(id))); // 그 사이 동행이 지우거나 옮긴 것은 뺀다
+    const n = state.selected.size;
+    const all = n === places.length;
+    return el('div', { class: 'select-bar', role: 'region', 'aria-label': '보관함으로 보낼 것 고르기' },
+      el('span', { class: 'select-count', 'aria-live': 'polite', text: `${n}개 고름` }),
+      el('div', { class: 'select-bar-actions' },
+        el('button', { type: 'button', class: 'btn btn-sm', onClick: () => { state.selected = all ? new Set() : new Set(ids); drawDay(); } }, all ? '모두 해제' : '모두 고르기'),
+        el('button', { type: 'button', class: 'btn btn-sm', onClick: () => { state.selecting = false; drawDay(); } }, '취소'),
+        el('button', {
+          type: 'button', class: 'btn btn-sm btn-primary', disabled: !n,
+          onClick: async () => {
+            const chosen = places.filter((p) => state.selected.has(p.id)).map((p) => p.id); // 그 날 순서대로
+            try {
+              await movePlacesToPool(tripId, chosen);
+              state.selecting = false;
+              drawDay();
+              toast(`${chosen.length}개를 보관함으로 옮겼어요`);
+            } catch (err) { console.error(err); toast('옮기지 못했어요', { kind: 'error' }); }
+          },
+        }, '보관함으로')));
+  }
+
+  // 고르기 모드의 체크 칸 (끌기 손잡이 자리). 항목을 눌러도 체크된다
+  function selectBox(p) {
+    return el('input', {
+      type: 'checkbox', class: 'tl-select', checked: state.selected.has(p.id), 'aria-label': `${p.name || (isNote(p) ? '메모' : '장소')} 고르기`,
+      onChange: (e) => { if (e.target.checked) state.selected.add(p.id); else state.selected.delete(p.id); drawDay(); },
+    });
+  }
+  const toggleSelect = (p) => { if (state.selected.has(p.id)) state.selected.delete(p.id); else state.selected.add(p.id); drawDay(); };
 
   // 오늘 배너와 "다음"·"지금" 표시만 고친다 (1분마다 부른다 — 일정 목록은 그대로 두어 포커스·스크롤이 흔들리지 않는다)
   function drawToday() {
@@ -380,8 +419,10 @@ export function mount(content, ctx) {
         const startY = e.clientY;
         const startScroll = scroller.scrollTop;
         let lastY = startY;
+        let lastX = e.clientX;
         let to = from;
         let frame = 0;
+        let overPool = false; // "가고 싶은 곳" 상자 위에 있으면 놓을 때 보관함으로 보낸다
         state.dragging = true;
         item.classList.add('dragging');
         item.style.transition = 'none';
@@ -390,11 +431,14 @@ export function mount(content, ctx) {
 
         const update = () => {
           item.style.transform = `translateY(${lastY - startY + (scroller.scrollTop - startScroll)}px) scale(1.02)`;
-          const idx = dropIndex(mids, lastY - listTop());
+          const box = poolBox.getBoundingClientRect();
+          overPool = lastY >= box.top && lastY <= box.bottom && lastX >= box.left && lastX <= box.right;
+          poolBox.classList.toggle('drop-target', overPool);
+          const idx = overPool ? from : dropIndex(mids, lastY - listTop());
           to = idx > from ? idx - 1 : idx;
           rows.forEach((r, i) => {
-            r.classList.toggle('drop-before', i === idx && i !== from && i !== from + 1);
-            r.classList.toggle('drop-after', idx === rows.length && i === rows.length - 1 && from !== rows.length - 1);
+            r.classList.toggle('drop-before', !overPool && i === idx && i !== from && i !== from + 1);
+            r.classList.toggle('drop-after', !overPool && idx === rows.length && i === rows.length - 1 && from !== rows.length - 1);
           });
         };
         const tick = () => {
@@ -407,14 +451,20 @@ export function mount(content, ctx) {
           if (speed) { scroller.scrollTop += speed; update(); }
           frame = requestAnimationFrame(tick);
         };
-        const onMove = (ev) => { lastY = ev.clientY; update(); };
+        const onMove = (ev) => { lastY = ev.clientY; lastX = ev.clientX; update(); };
         const onUp = async () => {
           cancelAnimationFrame(frame);
           handle.removeEventListener('pointermove', onMove);
           rows.forEach((r) => r.classList.remove('drop-before', 'drop-after', 'dragging'));
           item.style.transition = ''; item.style.transform = '';
+          poolBox.classList.remove('drop-target');
           state.dragging = false;
-          if (to !== from) {
+          if (overPool) {
+            haptic('medium');
+            const p = places[from];
+            try { await movePlacesToPool(tripId, [p.id]); toast(`'${p.name || (isNote(p) ? '메모' : '장소')}'을(를) 보관함으로 옮겼어요`); }
+            catch (err) { console.error(err); toast('옮기지 못했어요', { kind: 'error' }); }
+          } else if (to !== from) {
             haptic('medium');
             try { await reorderPlaces(tripId, reorderUpdates(places, from, to)); }
             catch (err) { console.error(err); toast('순서를 바꾸지 못했어요', { kind: 'error' }); }
@@ -435,18 +485,18 @@ export function mount(content, ctx) {
         el('div', { class: 'tl-num tl-num-note' }, icon('edit')),
         el('div', { class: 'tl-body' },
           // 항목 전체를 누르는 투명 버튼 + 그 위의 링크 (버튼 안에 링크를 넣으면 잘못된 중첩이라 화면 낭독기·키보드가 헷갈린다)
-          el('button', { type: 'button', class: 'tl-open', 'aria-label': `메모 ${p.name || '(내용 없음)'} 열기`, onClick: () => { highlight(p.id); openSheet({ dayId: p.dayId, place: p, kind: 'note' }); } }),
+          el('button', { type: 'button', class: 'tl-open', 'aria-label': `메모 ${p.name || '(내용 없음)'} ${state.selecting ? '고르기' : '열기'}`, onClick: () => { if (state.selecting) { toggleSelect(p); return; } highlight(p.id); openSheet({ dayId: p.dayId, place: p, kind: 'note' }); } }),
           el('div', { class: 'tl-meta' }, p.time && el('span', { class: 'muted', text: p.time }), el('span', { class: 'tag', text: '메모' })),
           el('div', { class: 'tl-name tl-note-text', text: p.name || '(내용 없음)' }),
           p.memo && el('div', { class: 'muted tl-memo' }, linkedText(p.memo, { firstLineOnly: true }))),
-        el('button', { class: 'btn btn-icon drag-handle', 'aria-label': `${p.name || '메모'} 순서 옮기기, 위아래 화살표` }, icon('drag')));
+        state.selecting ? selectBox(p) : el('button', { class: 'btn btn-icon drag-handle', 'aria-label': `${p.name || '메모'} 순서 옮기기, 위아래 화살표` }, icon('drag')));
     }
     const timeEl = p.time ? el('span', { class: 'muted', text: p.time })
       : est?.estimated ? el('span', { class: 'muted tl-est', title: '앞 장소의 시간·머무는 시간·도보 시간으로 추정', text: `도착 ~${est.time}` }) : null;
     return el('div', { class: `tl-item${p.id === state.highlightId ? ' active' : ''}`, dataset: { id: p.id, index: String(index) } },
       el('div', { class: 'tl-num', text: p.label }),
       el('div', { class: 'tl-body' },
-        el('button', { type: 'button', class: 'tl-open', 'aria-label': `${p.name || '(이름 없음)'} 열기`, onClick: () => { map.focus(p.id); highlight(p.id); openSheet({ dayId: p.dayId, place: p }); } }),
+        el('button', { type: 'button', class: 'tl-open', 'aria-label': `${p.name || '(이름 없음)'} ${state.selecting ? '고르기' : '열기'}`, onClick: () => { if (state.selecting) { toggleSelect(p); return; } map.focus(p.id); highlight(p.id); openSheet({ dayId: p.dayId, place: p }); } }),
         el('div', { class: 'tl-meta' },
           timeEl,
           el('span', { class: 'tag', text: CATEGORY_LABELS[p.category] ?? '기타' }),
@@ -457,7 +507,7 @@ export function mount(content, ctx) {
           }))),
         el('div', { class: 'tl-name', text: p.name || '(이름 없음)' }),
         p.memo && el('div', { class: 'muted tl-memo' }, linkedText(p.memo, { firstLineOnly: true }))),
-      el('button', { class: 'btn btn-icon drag-handle', 'aria-label': `${p.name || '장소'} 순서 옮기기, 위아래 화살표` }, icon('drag')));
+      state.selecting ? selectBox(p) : el('button', { class: 'btn btn-icon drag-handle', 'aria-label': `${p.name || '장소'} 순서 옮기기, 위아래 화살표` }, icon('drag')));
   }
 
   // 검색 결과를 그 날 마지막 장소(없으면 여행의 아무 장소) 근처로 우선 보여준다
@@ -472,7 +522,9 @@ export function mount(content, ctx) {
     if (!state.days.length) { state.pendingOpen = args; return; } // 고정 지연 대신 watchDays 가 도착하면 연다
     const { dayId, dayIndex = state.days.findIndex((d) => d.id === dayId), place = null, kind = 'place', sharedText = null } = args;
     if (closeSheet) closeSheet();
-    closeSheet = openPlaceSheet({ tripId, dayId, dayIndex, place, kind, days: state.days, near: nearFor(dayId ?? state.selectedDayId), sharedText });
+    // 같은 예약(숙소 여러 박)에 연결된 다른 장소: 이 장소의 위치를 고치면 함께 고친다
+    const siblings = place ? siblingPlaceIds(state.reservations, place.id).filter((id) => state.places.some((p) => p.id === id)) : [];
+    closeSheet = openPlaceSheet({ tripId, dayId, dayIndex, place, kind, days: state.days, near: nearFor(dayId ?? state.selectedDayId), sharedText, siblings });
   }
 
   // 공유 화면에서 넘어왔으면 장소 추가 창을 열고 공유 텍스트를 검색창에 붙여넣는다 (앱 전용)

@@ -263,6 +263,12 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .pool-list { display: flex; flex-direction: column; }
 .pool-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
 .pool-item:last-child { border-bottom: 0; }
+/* 일정 항목을 끌어 보관함 위에 오면 놓을 자리로 */
+.pool.drop-target { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
+/* 골라서 보관함으로: 고른 개수와 버튼, 항목마다 체크 칸 (끌기 손잡이 자리) */
+.select-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 8px; border-radius: var(--radius-lg); background: var(--accent-soft); font-size: var(--fs-sm); font-weight: 600; color: var(--accent-text); }
+.select-bar-actions { display: flex; gap: 8px; }
+.tl-select { flex-shrink: 0; width: 22px; height: 22px; margin: 8px 4px 0; accent-color: var(--accent); cursor: pointer; }
 .pool-item .tl-body { flex-grow: 1; min-width: 0; text-align: left; background: transparent; border: 0; padding: 6px 0; cursor: pointer; }
 .pool-move { width: auto; max-width: 150px; height: 34px; font-size: var(--fs-xs); flex-shrink: 0; }
 .pool-add { margin-top: 10px; width: 100%; }

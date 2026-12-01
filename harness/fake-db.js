@@ -98,6 +98,8 @@ export async function addPlace(tripId, data) { const list = col(tripId, 'places'
 export async function updatePlace(tripId, placeId, data) { const p = col(tripId, 'places').find((x) => x.id === placeId); if (p) Object.assign(p, data); emit(key(tripId, 'places')); return 'saved'; }
 export async function deletePlace(tripId, placeId) { const list = col(tripId, 'places'); const i = list.findIndex((x) => x.id === placeId); if (i >= 0) list.splice(i, 1); emit(key(tripId, 'places')); return 'saved'; }
 export async function movePlaceToDay(tripId, placeId, dayId) { return updatePlace(tripId, placeId, { dayId }); }
+export async function movePlacesToPool(tripId, placeIds) { const list = col(tripId, 'places'); let order = nextOrder(list.filter((x) => x.dayId == null)); for (const pid of placeIds) { const p = list.find((x) => x.id === pid); if (p) { p.dayId = null; p.order = order++; } } emit(key(tripId, 'places')); return 'saved'; }
+export async function setPlacesLocation(tripId, placeIds, { lat, lng, address = null, placeId = null }) { for (const pid of placeIds) { const p = col(tripId, 'places').find((x) => x.id === pid); if (p) Object.assign(p, { lat, lng, address, placeId }); } emit(key(tripId, 'places')); return 'saved'; }
 // 사진: 색칠한 가짜 그림 (썸네일은 작게, 원본은 눌렀을 때만 만든다)
 async function fakeJpeg(w, h, hue) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
