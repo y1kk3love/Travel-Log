@@ -97,7 +97,7 @@ export function watchPlaces(tripId, cb) { return listen(key(tripId, 'places'), c
 export async function addPlace(tripId, data) { const list = col(tripId, 'places'); const p = { id: id('P'), photos: [], ...data, order: data.order ?? nextOrder(list.filter((x) => x.dayId === data.dayId)) }; list.push(p); emit(key(tripId, 'places')); return p.id; }
 export async function updatePlace(tripId, placeId, data) { const p = col(tripId, 'places').find((x) => x.id === placeId); if (p) Object.assign(p, data); emit(key(tripId, 'places')); return 'saved'; }
 export async function deletePlace(tripId, placeId) { const list = col(tripId, 'places'); const i = list.findIndex((x) => x.id === placeId); if (i >= 0) list.splice(i, 1); emit(key(tripId, 'places')); return 'saved'; }
-export async function movePlaceToDay(tripId, placeId, dayId) { return updatePlace(tripId, placeId, { dayId }); }
+export async function movePlaceToDay(tripId, placeId, dayId) { return updatePlace(tripId, placeId, { dayId, order: nextOrder(col(tripId, 'places').filter((x) => x.dayId === dayId && x.id !== placeId)) }); } // 진짜처럼 그 날 맨 뒤로
 export async function movePlacesToPool(tripId, placeIds) { const list = col(tripId, 'places'); let order = nextOrder(list.filter((x) => x.dayId == null)); for (const pid of placeIds) { const p = list.find((x) => x.id === pid); if (p) { p.dayId = null; p.order = order++; } } emit(key(tripId, 'places')); return 'saved'; }
 export async function setPlacesLocation(tripId, placeIds, { lat, lng, address = null, placeId = null }) { for (const pid of placeIds) { const p = col(tripId, 'places').find((x) => x.id === pid); if (p) Object.assign(p, { lat, lng, address, placeId }); } emit(key(tripId, 'places')); return 'saved'; }
 // 사진: 색칠한 가짜 그림 (썸네일은 작게, 원본은 눌렀을 때만 만든다)

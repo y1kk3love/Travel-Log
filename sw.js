@@ -53,6 +53,7 @@ const PRECACHE = [
   "js/lib/quota.js",
   "js/lib/reservation-links.js",
   "js/lib/reservation-place.js",
+  "js/lib/route-order.js",
   "js/lib/schedule.js",
   "js/lib/settle.js",
   "js/lib/share.js",

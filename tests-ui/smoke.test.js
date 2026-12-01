@@ -397,3 +397,33 @@ test('키보드가 올라와 보이는 영역이 줄면, 장소 창은 그 영�
   await page.close();
 });
 
+test('일정: Day 메뉴 "가까운 순으로 정렬" 뒤 "되돌리기"로 원래 순서', async () => {
+  const page = await open('#/trip/T1');
+  await page.locator('.pool-item[data-id="P6"] .pool-move').selectOption('D1'); // 닌텐도 뮤지엄(우지)을 Day 1 맨 뒤로
+  await page.locator('.timeline .tl-item[data-id="P6"]').waitFor();
+  const before = ['간사이 국제공항 (KIX)', '오사카성', '저녁은 도톤보리에서 자유롭게', '호텔 체크인', '닌텐도 뮤지엄'];
+  assert.deepEqual(await texts(page, '.timeline .tl-item .tl-name'), before);
+  await page.locator('.day-more').click();
+  await page.getByRole('button', { name: '가까운 순으로 정렬' }).click();
+  // 호텔(숙소)은 그 날 맨 끝에 고정. 나머지는 공항에서 가장 가까운 오사카성(메모가 붙어 감) → 오사카성에서 우지(≈35km)가 교토역(≈39km)보다 가깝다
+  await page.waitForFunction(() => [...document.querySelectorAll('.timeline .tl-item .tl-name')].map((n) => n.textContent).at(-1) === '호텔 체크인');
+  assert.deepEqual(await texts(page, '.timeline .tl-item .tl-name'), ['간사이 국제공항 (KIX)', '오사카성', '저녁은 도톤보리에서 자유롭게', '닌텐도 뮤지엄', '호텔 체크인']);
+  assert.match(await page.locator('#toast-root').textContent(), /가까운 순으로 정렬했어요 · 이동 [\d.]+km → [\d.]+km/);
+  await page.getByRole('button', { name: '되돌리기' }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.timeline .tl-item .tl-name')].map((n) => n.textContent).at(-1) === '닌텐도 뮤지엄');
+  assert.deepEqual(await texts(page, '.timeline .tl-item .tl-name'), before);
+  noProblems();
+  await page.close();
+});
+
+test('일정: 이미 가까운 순이면 "이미 가까운 순이에요"만 알리고 순서는 그대로', async () => {
+  const page = await open('#/trip/T1');
+  await page.locator('.timeline .tl-item[data-id="P4"]').waitFor();
+  const before = await texts(page, '.timeline .tl-item .tl-name');
+  await page.locator('.day-more').click();
+  await page.getByRole('button', { name: '가까운 순으로 정렬' }).click();
+  await page.locator('#toast-root .toast', { hasText: '이미 가까운 순이에요' }).waitFor(); // 바깥 틀은 높이가 0 이라 알림 자체를 본다
+  assert.deepEqual(await texts(page, '.timeline .tl-item .tl-name'), before);
+  noProblems();
+  await page.close();
+});

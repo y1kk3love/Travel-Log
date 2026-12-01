@@ -5,6 +5,7 @@ import { legLabel, hasCoords, distanceKm, locateErrorMessage } from '../lib/geo.
 import { isNative } from '../native.js';
 import { googleMapsDirectionsUrl } from '../lib/coords.js';
 import { reorderUpdates } from '../lib/order.js';
+import { sortPlan, routeKm } from '../lib/route-order.js';
 import { createMap } from '../map.js';
 import { openPlaceSheet } from './place-sheet.js';
 import { openActionMenu } from './action-menu.js';
@@ -191,6 +192,10 @@ export function mount(content, ctx) {
           onClick: (e) => openActionMenu({
             title: `Day ${dayIndex + 1} · ${formatShort(day.date)}`, anchor: e.currentTarget,
             items: [{
+              // 첫 장소(와 마지막 숙소)는 그대로 두고 나머지를 가까운 곳부터 (lib/route-order.js). 마음에 안 들면 알림에서 되돌린다
+              icon: 'navigation', label: '가까운 순으로 정렬', disabled: placeCount < 3 || places.filter(hasCoords).length < 2,
+              onClick: () => sortNearest(places),
+            }, {
               icon: 'check', label: '골라서 보관함으로 보내기', disabled: !places.length,
               onClick: () => { state.selecting = true; state.selected = new Set(); drawDay(); },
             }, {
@@ -238,6 +243,23 @@ export function mount(content, ctx) {
     enter(scope, [...list.querySelectorAll('.tl-item')].map((n) => ({ el: n, key: n.dataset.id })), { animate: !dir });
     if (dir) { slideIn(list, dir); tabsBox.querySelector('.day-tab.active')?.classList.add('pop'); }
     enableDrag(list, places);
+  }
+
+  // ---- 가까운 순으로 정렬 ----
+  async function sortNearest(places) {
+    const { sorted, updates } = sortPlan(places); // 순서가 그대로면 updates 는 비어 있다
+    if (!updates.length) { toast('이미 가까운 순이에요'); return; }
+    const original = places.map((p) => ({ id: p.id, order: p.order })); // 되돌리기용 (원래 order 그대로)
+    try {
+      await reorderPlaces(tripId, updates);
+      haptic('medium');
+      toast(`가까운 순으로 정렬했어요 · 이동 ${routeKm(places).toFixed(1)}km → ${routeKm(sorted).toFixed(1)}km`, {
+        action: {
+          label: '되돌리기',
+          onClick: () => reorderPlaces(tripId, original).catch((err) => { console.error(err); toast('되돌리지 못했어요', { kind: 'error' }); }),
+        },
+      });
+    } catch (err) { console.error(err); toast('정렬하지 못했어요', { kind: 'error' }); }
   }
 
   // ---- 골라서 보관함으로: 그 날 장소·메모를 체크해 한 번에 보관함(날짜 미정)으로 ----
