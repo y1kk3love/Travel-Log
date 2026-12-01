@@ -6,6 +6,7 @@ import { isNative } from '../native.js';
 import { googleMapsDirectionsUrl } from '../lib/coords.js';
 import { reorderUpdates } from '../lib/order.js';
 import { sortPlan, routeKm } from '../lib/route-order.js';
+import { newPlaceEstimate } from '../lib/date-defaults.js';
 import { createMap } from '../map.js';
 import { openPlaceSheet } from './place-sheet.js';
 import { openActionMenu } from './action-menu.js';
@@ -546,7 +547,17 @@ export function mount(content, ctx) {
     if (closeSheet) closeSheet();
     // 같은 예약(숙소 여러 박)에 연결된 다른 장소: 이 장소의 위치를 고치면 함께 고친다
     const siblings = place ? siblingPlaceIds(state.reservations, place.id).filter((id) => state.places.some((p) => p.id === id)) : [];
-    closeSheet = openPlaceSheet({ tripId, dayId, dayIndex, place, kind, days: state.days, near: nearFor(dayId ?? state.selectedDayId), sharedText, siblings });
+    closeSheet = openPlaceSheet({ tripId, dayId, dayIndex, place, kind, days: state.days, near: nearFor(dayId ?? state.selectedDayId), sharedText, siblings, estimate: estimateFor(place, dayId) });
+  }
+
+  // 시간 칸의 "~14:20" 칩: 있는 장소는 일정에 보이는 추정 도착 시각, 새 장소는 그 날 끝에 붙였을 때의 추정
+  function estimateFor(place, dayId) {
+    if (place) {
+      if (place.time || !place.dayId) return null;
+      const est = estimateTimes(placesOf(place.dayId)).find((t) => t.id === place.id);
+      return est?.estimated ? est.time : null;
+    }
+    return dayId ? newPlaceEstimate(placesOf(dayId)) : null;
   }
 
   // 공유 화면에서 넘어왔으면 장소 추가 창을 열고 공유 텍스트를 검색창에 붙여넣는다 (앱 전용)

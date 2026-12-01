@@ -10,6 +10,7 @@ import { lockScroll, unlockScroll } from '../viewport.js';
 import { enableSwipeClose } from '../sheet-swipe.js';
 import { createLocationField } from './place-location.js';
 import { createPhotoSection } from './place-photos.js';
+import { createQuickTimes } from './date-field.js';
 
 // 장소 창. 있는 장소를 열면 먼저 "보기"(메모·사진·길찾기)가 뜨고, "편집"을 눌러야 입력 폼으로 바뀐다
 // (여행 중에는 고치려는 게 아니라 읽으려고 연다). 새 장소·메모는 바로 입력 폼.
@@ -17,9 +18,10 @@ import { createPhotoSection } from './place-photos.js';
 // kind: 'place'(기본) 또는 'note'(장소 없는 메모 항목). days를 주면 기존 항목을 다른 Day로 옮길 수 있다.
 // near: 검색 결과를 우선 보여줄 기준 좌표 (보통 그 날의 마지막 장소)
 // sharedText: 앱의 공유 시트로 받은 텍스트 (검색창에 붙여넣은 것처럼 처리)
+// estimate: 앞 장소 기준 추정 도착 시각 (시간 칸이 비어 있으면 "~14:20" 칩으로 한 번에 넣는다)
 // siblings: 같은 예약에 연결된 다른 장소 아이디들 (숙소 체크인·숙박·체크아웃). 이 장소의 위치를 고치면 함께 고친다
 let sheetSeq = 0;
-export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = 'place', days = [], near = null, sharedText = null, siblings = [] }) {
+export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = 'place', days = [], near = null, sharedText = null, siblings = [], estimate = null }) {
   const noteMode = kind === 'note' || place?.category === 'note';
   const draft = {
     category: place?.category ?? (noteMode ? 'note' : 'sight'),
@@ -38,6 +40,7 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
     ...days.map((d, i) => el('option', { value: d.id, selected: d.id === currentDayId, text: `Day ${i + 1} · ${formatShort(d.date)}` }))) : null;
   const chosenDayId = () => (daySelect ? (daySelect.value || null) : currentDayId);
   const time = el('input', { class: 'input', id: 'ps-time', type: 'time', value: place?.time ?? '' });
+  const quickTimes = createQuickTimes({ input: time, estimate: noteMode ? null : estimate }); // 시간 칸 아래 빠른 칩 (date-field.js)
   const stay = el('input', { class: 'input', id: 'ps-stay', type: 'number', min: '0', step: '5', value: place?.stayMinutes ?? '', placeholder: '분' });
   const memo = el('textarea', { class: 'input', id: 'ps-memo', rows: '3', placeholder: '메모 (링크를 넣으면 바로 열 수 있어요)' });
   memo.value = place?.memo ?? '';
@@ -85,7 +88,7 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
   const editBox = noteMode
     ? el('div', { class: 'place-edit' },
       el('div', { class: 'field' }, el('label', { for: 'ps-name', text: '메모 내용' }), name),
-      el('div', { class: 'field' }, el('label', { for: 'ps-time', text: '시간 (선택)' }), time),
+      el('div', { class: 'field' }, el('label', { for: 'ps-time', text: '시간 (선택)' }), time, quickTimes.el),
       dayField,
       el('div', { class: 'field' }, el('label', { for: 'ps-memo', text: '자세한 내용 (선택)' }), memo))
     : el('div', { class: 'place-edit' },
@@ -94,6 +97,7 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
       el('div', { class: 'form-grid' },
         el('div', { class: 'field' }, el('label', { for: 'ps-time', text: '시간' }), time),
         el('div', { class: 'field' }, el('label', { for: 'ps-stay', text: '머무는 시간(분)' }), stay)),
+      quickTimes.el, // 시간 칸 아래 한 줄 (두 칸 줄 안에 넣으면 좁아 칩이 여러 줄로 갈린다)
       dayField,
       el('div', { class: 'field' }, el('label', { text: '분류' }), categoryRow),
       el('div', { class: 'field' }, el('label', { for: 'ps-memo', text: '메모' }), memo, memoLinks));

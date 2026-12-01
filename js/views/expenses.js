@@ -4,7 +4,9 @@ import { CURRENCIES, EXPENSE_CATEGORIES, summarize, settle, toKRW, formatKRW, fo
 import { fetchKrwRates } from '../rates.js';
 import { displayNameFor } from '../lib/profile.js';
 import { changedFields, hasChanges } from '../lib/changes.js';
-import { formatShort, toDateStr } from '../lib/dates.js';
+import { formatShort, toDateStr, dayList } from '../lib/dates.js';
+import { tripDefaultDate } from '../lib/date-defaults.js';
+import { createDateField } from './date-field.js';
 import { auth } from '../firebase.js';
 import { enter, countUp, skeleton } from '../motion.js';
 
@@ -52,6 +54,9 @@ async function ensureRates(tripId, state) {
   for (const c of missing) if (fetched[c]) rates[c] = fetched[c];
   await setTripRates(tripId, rates).catch((err) => console.warn('환율 저장 실패', err));
 }
+
+// 여행 기간의 날짜들 (Day 칩). 지출 탭은 Day 문서를 따로 읽지 않으므로 여행 시작·끝 날짜로 만든다
+const tripDates = (trip) => (trip?.startDate && trip?.endDate ? dayList(trip.startDate, trip.endDate).map((d) => d.date) : []);
 
 function nameOf(state, email) {
   return displayNameFor(state.profiles[email], email);
@@ -245,7 +250,8 @@ function openTransferDialog(tripId, state, { existing = null, from = null } = {}
   const amount = el('input', { class: 'input', id: 'tr-amount', type: 'number', step: 'any', min: '0', inputmode: 'decimal', value: existing?.amount ?? '', required: true, placeholder: '금액' });
   const currency = el('select', { class: 'input', id: 'tr-currency' },
     ...CURRENCIES.map((c) => el('option', { value: c, selected: (existing?.currency ?? 'KRW') === c, text: c })));
-  const date = el('input', { class: 'input', id: 'tr-date', type: 'date', value: existing?.date ?? toDateStr(new Date()) });
+  // 날짜는 여행 Day 칩으로 (date-field.js). 미리 보낸 돈은 여행 전이 많아 시작값은 오늘 그대로
+  const date = createDateField({ id: 'tr-date', label: '보낸 날', dates: tripDates(trip), value: existing?.date ?? toDateStr(new Date()) });
   const note = el('input', { class: 'input', id: 'tr-note', value: existing?.note ?? '', placeholder: '예: 숙소비 선입금' });
   // 보내는 사람을 받는 사람과 같게 고르면 받는 사람을 다른 사람으로 옮긴다
   fromSel.addEventListener('change', () => {
@@ -261,7 +267,7 @@ function openTransferDialog(tripId, state, { existing = null, from = null } = {}
       el('div', { class: 'form-grid' },
         el('div', { class: 'field' }, el('label', { for: 'tr-amount', text: '금액' }), amount),
         el('div', { class: 'field' }, el('label', { for: 'tr-currency', text: '통화' }), currency)),
-      el('div', { class: 'field' }, el('label', { for: 'tr-date', text: '보낸 날' }), date),
+      date.field,
       el('div', { class: 'field' }, el('label', { for: 'tr-note', text: '메모 (선택)' }), note)),
     el('div', { class: 'dialog-actions' },
       existing ? el('button', {
@@ -304,8 +310,9 @@ function openDialog(tripId, state, existing = null) {
   const lastCurrency = latest?.currency ?? 'KRW';
   const currency = el('select', { class: 'input', id: 'ex-currency' },
     ...CURRENCIES.map((c) => el('option', { value: c, selected: (existing?.currency ?? lastCurrency) === c, text: c })));
-  const inTrip = toDateStr(new Date()) >= trip.startDate && toDateStr(new Date()) <= trip.endDate;
-  const date = el('input', { class: 'input', id: 'ex-date', type: 'date', value: existing?.date ?? (inTrip ? toDateStr(new Date()) : trip.startDate) });
+  // 날짜는 여행 Day 칩으로 (date-field.js). 새 지출은 여행 중이면 오늘, 아니면 여행 첫날
+  const dates = tripDates(trip);
+  const date = createDateField({ id: 'ex-date', label: '날짜', dates, value: existing?.date ?? (tripDefaultDate(dates, toDateStr(new Date())) || toDateStr(new Date())) });
   // 이 지출에 낸 사람·나눈 사람으로 남은 나간 동행도 목록에 둔다 (편집하다가 조용히 빠지지 않게)
   const people = [...new Set([...members, ...(existing?.paidBy ? [existing.paidBy] : []), ...(existing?.sharedWith ?? [])])];
   const paidBy = el('select', { class: 'input', id: 'ex-paidby' },
@@ -332,9 +339,8 @@ function openDialog(tripId, state, existing = null) {
         el('div', { class: 'field' }, el('label', { for: 'ex-amount', text: '금액' }), amount),
         el('div', { class: 'field' }, el('label', { for: 'ex-currency', text: '통화' }), currency)),
       el('div', { class: 'field' }, el('label', { text: '분류' }), chips),
-      el('div', { class: 'form-grid' },
-        el('div', { class: 'field' }, el('label', { for: 'ex-date', text: '날짜' }), date),
-        people.length > 1 ? el('div', { class: 'field' }, el('label', { for: 'ex-paidby', text: '낸 사람' }), paidBy) : null),
+      date.field, // Day 칩 줄은 한 줄을 다 쓴다
+      people.length > 1 ? el('div', { class: 'field' }, el('label', { for: 'ex-paidby', text: '낸 사람' }), paidBy) : null,
       people.length > 1 ? el('div', { class: 'field' }, el('label', { text: '나누는 사람' }), el('div', { class: 'share-list' }, ...shareBoxes)) : null,
       el('div', { class: 'field' }, el('label', { for: 'ex-note', text: '메모' }), note)),
     el('div', { class: 'dialog-actions' },

@@ -320,6 +320,16 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .chip { height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--field); font-size: var(--fs-sm); font-weight: 600; color: var(--seg-ink); cursor: pointer; transition: background .2s, color .2s, transform .2s var(--ease-out); }
 .chip:active { transform: scale(.96); }
 .chip.active { background: var(--inverse); color: var(--on-inverse); }
+/* 날짜·시각 입력 (views/date-field.js): 여행 Day 칩 줄(가로 스크롤) + 다른 날 + 시각 + 빠른 칩 */
+.date-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.day-chips { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.day-chips::-webkit-scrollbar { display: none; }
+.day-chips .chip { flex-shrink: 0; white-space: nowrap; }
+.dt-time-row { display: flex; gap: 8px; align-items: center; }
+.dt-time-row .input { flex: 1; min-width: 0; }
+.dt-clear { flex-shrink: 0; }
+.quick-times { display: flex; flex-wrap: wrap; gap: 8px; }
+.quick-times .chip { height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
 .photo-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .photo-chip { position: relative; width: 72px; height: 72px; border-radius: var(--radius-md); overflow: hidden; background: var(--field); display: flex; align-items: center; justify-content: center; }
 .photo-chip img { width: 100%; height: 100%; object-fit: cover; }

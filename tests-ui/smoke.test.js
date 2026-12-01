@@ -35,11 +35,13 @@ before(async () => {
 after(async () => { await browser?.close(); await new Promise((r) => server.close(r)); });
 
 // 폰 크기 화면을 연다. 밖으로 나가는 요청(글꼴·지도·날씨)은 막는다
-async function open(hash, { width = 390, height = 844 } = {}) {
+// now: 오늘을 고정한다 (여행 중인지에 따라 달라지는 시작값을 확인할 때)
+async function open(hash, { width = 390, height = 844, now = null } = {}) {
   problems.length = 0;
   const page = await browser.newPage({ viewport: { width, height } });
   await page.route((url) => url.hostname !== '127.0.0.1', (route) => route.abort());
   page.on('pageerror', (err) => problems.push(String(err)));
+  if (now) await page.clock.setFixedTime(new Date(now));
   await page.goto(base + hash);
   return page;
 }
@@ -315,9 +317,9 @@ test('숙소 예약: 위치를 넣으면 날마다 생기는 일정에 같은 �
   const page = await open('#/trip/T1/reservations');
   await page.getByRole('button', { name: '예약 추가' }).click();
   const dialog = page.locator('dialog[open]');
-  await dialog.locator('#rs-type').selectOption('stay');
-  await dialog.locator('#rs-datetime').fill('2027-02-14T15:00');
-  await dialog.locator('#rs-checkout').fill('2027-02-16T11:00');
+  await dialog.locator('#rs-type').selectOption('stay'); // 일시 시각은 숙소 시작값 15:00
+  await dialog.locator('#rs-datetime .day-chip[data-date="2027-02-14"]').click();
+  await dialog.locator('#rs-checkout .day-chip[data-date="2027-02-16"]').click();
   await dialog.locator('#rs-title').fill('난바 호텔');
   await dialog.locator('#ps-search').fill('34.6687, 135.5013'); // "위도, 경도" 는 검색 없이 바로 위치가 된다
   await dialog.locator('.ps-location', { hasText: '위치 설정됨' }).waitFor();
@@ -424,6 +426,194 @@ test('일정: 이미 가까운 순이면 "이미 가까운 순이에요"만 알�
   await page.getByRole('button', { name: '가까운 순으로 정렬' }).click();
   await page.locator('#toast-root .toast', { hasText: '이미 가까운 순이에요' }).waitFor(); // 바깥 틀은 높이가 0 이라 알림 자체를 본다
   assert.deepEqual(await texts(page, '.timeline .tl-item .tl-name'), before);
+  noProblems();
+  await page.close();
+});
+
+// ---- 날짜·시간 입력: 여행 Day 칩, 시작값, 빠른 시간 칩 (views/date-field.js) ----
+const docsNow = (page, watcher) => page.evaluate(async (name) => {
+  const db = await import('/js/db.js');
+  return new Promise((resolve) => { const stop = db[name]('T1', (list) => { resolve(list); setTimeout(() => stop?.(), 0); }); });
+}, watcher);
+const activeDay = (dialog, id) => dialog.locator(`#${id} .day-chip.active`).getAttribute('data-date', { timeout: 1000 }).catch(() => null);
+
+test('예약 추가: 숙소를 고르면 여행 첫날 15:00 · 다음 날 11:00 이 채워지고, Day 칩으로 바꾸면 체크아웃이 따라간다 (넣은 값은 그대로)', async () => {
+  const page = await open('#/trip/T1/reservations', { now: '2026-12-01T10:00:00' }); // 여행 전 → 첫날
+  await page.getByRole('button', { name: '예약 추가' }).click();
+  const dialog = page.locator('dialog[open]');
+  assert.equal(await activeDay(dialog, 'rs-datetime'), null, '기타는 일시를 비워 둔다');
+  await dialog.locator('#rs-type').selectOption('stay');
+  assert.equal(await activeDay(dialog, 'rs-datetime'), '2027-02-13');
+  assert.equal(await dialog.locator('#rs-datetime-time').inputValue(), '15:00');
+  assert.equal(await activeDay(dialog, 'rs-checkout'), '2027-02-14');
+  assert.equal(await dialog.locator('#rs-checkout-time').inputValue(), '11:00');
+  // 체크인을 바꾸면 (아직 손대지 않은) 체크아웃이 다음 날로 따라간다. 다음 날이 여행 밖이면 비운다
+  await dialog.locator('#rs-datetime .day-chip[data-date="2027-02-16"]').click();
+  assert.equal(await activeDay(dialog, 'rs-checkout'), null);
+  assert.equal(await dialog.locator('#rs-checkout-time').inputValue(), '');
+  await dialog.locator('#rs-datetime .day-chip[data-date="2027-02-15"]').click();
+  assert.equal(await activeDay(dialog, 'rs-checkout'), '2027-02-16');
+  // 체크아웃을 직접 고치면 그 뒤로는 체크인을 바꿔도 건드리지 않는다
+  await dialog.locator('#rs-checkout .quick-times').getByRole('button', { name: '12:00' }).click();
+  await dialog.locator('#rs-datetime .day-chip[data-date="2027-02-14"]').click();
+  assert.equal(await activeDay(dialog, 'rs-checkout'), '2027-02-16');
+  assert.equal(await dialog.locator('#rs-checkout-time').inputValue(), '12:00');
+  await dialog.locator('#rs-title').fill('도톤보리 호텔');
+  await dialog.getByRole('button', { name: '추가' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  const saved = (await docsNow(page, 'watchReservations')).find((r) => r.title === '도톤보리 호텔');
+  assert.equal(saved.datetime, '2027-02-14T15:00');
+  assert.equal(saved.checkout, '2027-02-16T12:00');
+  noProblems();
+  await page.close();
+});
+
+test('예약 추가: 날짜만 고르고 시각을 비우면 저장하지 않고 시각을 넣으라고 알린다. +1시간은 자정을 넘으면 다음 날로', async () => {
+  const page = await open('#/trip/T1/reservations', { now: '2026-12-01T10:00:00' });
+  await page.getByRole('button', { name: '예약 추가' }).click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('#rs-datetime .day-chip[data-date="2027-02-14"]').click();
+  await dialog.locator('#rs-title').fill('야간 투어');
+  await dialog.getByRole('button', { name: '추가' }).click();
+  await page.locator('#toast-root .toast', { hasText: '일시의 시각을 넣어 주세요' }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'rs-datetime-time', '빠진 시각 칸으로 간다');
+  await dialog.locator('#rs-datetime-time').fill('23:30');
+  await dialog.locator('#rs-datetime .quick-times').getByRole('button', { name: '+1시간' }).click();
+  assert.equal(await activeDay(dialog, 'rs-datetime'), '2027-02-15');
+  assert.equal(await dialog.locator('#rs-datetime-time').inputValue(), '00:30');
+  await dialog.getByRole('button', { name: '추가' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  const saved = (await docsNow(page, 'watchReservations')).find((r) => r.title === '야간 투어');
+  assert.equal(saved.datetime, '2027-02-15T00:30');
+  noProblems();
+  await page.close();
+});
+
+test('예약 편집: 있는 예약은 열기만 해서는 아무것도 채우거나 바꾸지 않는다', async () => {
+  const page = await open('#/trip/T1/reservations', { now: '2026-12-01T10:00:00' });
+  const dates = async () => (await docsNow(page, 'watchReservations')).map((r) => ({ id: r.id, datetime: r.datetime ?? null, checkout: r.checkout ?? null, arrival: r.arrival ?? null }));
+  const before = await dates();
+  for (const id of ['R1', 'R2']) {
+    await page.locator(`.reservation[data-id="${id}"]`).getByRole('button', { name: '편집' }).click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.getByRole('button', { name: '저장' }).click();
+    await dialog.waitFor({ state: 'detached' });
+  }
+  assert.deepEqual(await dates(), before);
+  noProblems();
+  await page.close();
+});
+
+test('지출: 날짜는 Day 칩으로 고르고, 여행 밖 날짜는 "다른 날"에 그대로 보인다', async () => {
+  const page = await open('#/trip/T1/expenses', { now: '2026-12-01T10:00:00' });
+  await page.getByRole('button', { name: '지출 추가' }).click();
+  let dialog = page.locator('dialog[open]');
+  assert.equal(await activeDay(dialog, 'ex-date'), '2027-02-13', '여행 전이면 여행 첫날');
+  await dialog.locator('#ex-date .day-chip[data-date="2027-02-15"]').click();
+  await dialog.locator('#ex-title').fill('후시미 기념품');
+  await dialog.locator('#ex-amount').fill('1500');
+  await dialog.getByRole('button', { name: '추가' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal((await docsNow(page, 'watchExpenses')).find((e) => e.title === '후시미 기념품').date, '2027-02-15');
+  // 여행 전에 낸 돈: 열면 "다른 날 · 1/30" 이 고른 상태로 보이고, 그대로 저장해도 날짜가 바뀌지 않는다
+  await page.evaluate(async () => { const db = await import('/js/db.js'); await db.updateExpense('T1', 'E2', { date: '2027-01-30' }); });
+  await page.locator('.expense-row .tl-body', { hasText: '공항 리무진' }).click();
+  dialog = page.locator('dialog[open]');
+  assert.equal(await activeDay(dialog, 'ex-date'), null);
+  assert.equal((await dialog.locator('#ex-date .day-chip-other').textContent()).trim(), '다른 날 · 1/30');
+  assert.equal(await dialog.locator('#ex-date-other').inputValue(), '2027-01-30');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal((await docsNow(page, 'watchExpenses')).find((e) => e.id === 'E2').date, '2027-01-30');
+  noProblems();
+  await page.close();
+});
+
+test('장소 창: 시간이 비어 있으면 앞 장소 기준 추정 시각 칩("~10:30")으로 한 번에 넣는다', async () => {
+  const page = await open('#/trip/T1');
+  await page.locator('.day-tab').nth(1).click(); // Day 2: 후시미 이나리 08:30 + 머무는 120분
+  await page.locator('.tl-item[data-id="P5"]').waitFor();
+  await page.getByRole('button', { name: '장소 추가' }).first().click();
+  const sheet = page.locator('.sheet');
+  await sheet.locator('.quick-times').getByRole('button', { name: '~10:30' }).click();
+  assert.equal(await sheet.locator('#ps-time').inputValue(), '10:30');
+  await sheet.locator('.quick-times').getByRole('button', { name: '+30분' }).click();
+  assert.equal(await sheet.locator('#ps-time').inputValue(), '11:00');
+  noProblems();
+  await page.close();
+});
+
+test('항공 예약: 도착은 출발 시각에서 시작하지만, 고치지 않으면 도착으로 저장하지 않는다', async () => {
+  const page = await open('#/trip/T1/reservations', { now: '2026-12-01T10:00:00' });
+  await page.getByRole('button', { name: '예약 추가' }).click();
+  let dialog = page.locator('dialog[open]');
+  await dialog.locator('#rs-type').selectOption('flight');
+  assert.equal(await activeDay(dialog, 'rs-arrival'), '2027-02-13');
+  assert.equal(await dialog.locator('#rs-arrival-time').inputValue(), '09:00');
+  await dialog.locator('.rs-arrival-hint:not([hidden])').waitFor();
+  await dialog.locator('#rs-title').fill('그대로 둔 항공');
+  await dialog.getByRole('button', { name: '추가' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal((await docsNow(page, 'watchReservations')).find((r) => r.title === '그대로 둔 항공').arrival ?? null, null, '손대지 않은 도착은 비운다');
+  // 고치면(+1시간 두 번) 그 값이 도착
+  await page.getByRole('button', { name: '예약 추가' }).click();
+  dialog = page.locator('dialog[open]');
+  await dialog.locator('#rs-type').selectOption('flight');
+  await dialog.locator('#rs-arrival .quick-times').getByRole('button', { name: '+1시간' }).click();
+  await dialog.locator('#rs-arrival .quick-times').getByRole('button', { name: '+1시간' }).click();
+  assert.ok(await dialog.locator('.rs-arrival-hint').isHidden(), '고치면 안내가 사라진다');
+  await dialog.locator('#rs-title').fill('고친 항공');
+  await dialog.getByRole('button', { name: '추가' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal((await docsNow(page, 'watchReservations')).find((r) => r.title === '고친 항공').arrival, '2027-02-13T11:00');
+  noProblems();
+  await page.close();
+});
+
+test('Day 칩: 미리 채운(고른) 칩은 가로 스크롤 안에 보인다 (오늘이 여행 셋째 날, 체크아웃은 넷째 날)', async () => {
+  const page = await open('#/trip/T1/reservations', { now: '2027-02-15T10:00:00' });
+  await page.getByRole('button', { name: '예약 추가' }).click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('#rs-type').selectOption('stay');
+  for (const id of ['rs-datetime', 'rs-checkout']) {
+    await page.waitForFunction((fid) => {
+      const row = document.querySelector(`#${fid} .day-chips`), on = row?.querySelector('.chip.active');
+      if (!on) return false;
+      const r = row.getBoundingClientRect(), c = on.getBoundingClientRect();
+      return c.left >= r.left - 1 && c.right <= r.right + 1;
+    }, id, { timeout: 2000 });
+  }
+  noProblems();
+  await page.close();
+});
+
+test('Day 칩·빠른 칩: 키보드로 누른 뒤에도 포커스가 그 칩에 남는다', async () => {
+  const page = await open('#/trip/T1/reservations', { now: '2026-12-01T10:00:00' });
+  await page.getByRole('button', { name: '예약 추가' }).click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('#rs-datetime .day-chip[data-date="2027-02-14"]').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.date), '2027-02-14');
+  await dialog.locator('#rs-datetime .quick-times').getByRole('button', { name: '12:00' }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab'); // 12:00 다음 칩으로
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), '15:00');
+  noProblems();
+  await page.close();
+});
+
+test('지출: "다른 날" 칸을 비우면 날짜도 비워 저장한다 (칸은 비었는데 옛 날짜가 저장되지 않게)', async () => {
+  const page = await open('#/trip/T1/expenses', { now: '2026-12-01T10:00:00' });
+  await page.locator('.expense-row .tl-body', { hasText: '공항 리무진' }).waitFor();
+  await page.evaluate(async () => { const db = await import('/js/db.js'); await db.updateExpense('T1', 'E2', { date: '2027-01-30' }); });
+  await page.locator('.expense-row .tl-body', { hasText: '공항 리무진' }).click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('#ex-date-other').fill('');
+  await dialog.locator('#ex-date-other').dispatchEvent('change');
+  assert.equal((await dialog.locator('#ex-date .day-chip-other').textContent()).trim(), '다른 날');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal((await docsNow(page, 'watchExpenses')).find((e) => e.id === 'E2').date ?? null, null);
   noProblems();
   await page.close();
 });

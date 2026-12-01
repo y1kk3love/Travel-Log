@@ -8,7 +8,9 @@ import { parseFlightNumber, airlineName, flightradarUrl, parseRoute, airportCode
 import { placesFromReservation } from '../lib/reservation-place.js';
 import { orderForTime } from '../lib/order.js';
 import { compressImage } from '../photo.js';
-import { diffDays } from '../lib/dates.js';
+import { diffDays, toDateStr } from '../lib/dates.js';
+import { reservationStart, checkoutFor, arrivalFor } from '../lib/date-defaults.js';
+import { createDateTimeField } from './date-field.js';
 import { safeFileType } from '../lib/file-type.js';
 import { linkedIds, chooseLink, linkFields, sharedLocation, sameLocation } from '../lib/reservation-links.js';
 import { changedFields, hasChanges } from '../lib/changes.js';
@@ -271,7 +273,16 @@ function openDialog(tripId, state, existing = null) {
   const title = el('input', { class: 'input', id: 'rs-title', value: existing?.title ?? '', placeholder: '비워 두면 항공은 자동으로 채워요' });
   const flight = el('input', { class: 'input', id: 'rs-flight', value: existing?.flightNumber ?? '', placeholder: '예: LJ213', autocomplete: 'off', autocapitalize: 'characters' });
   const flightHint = el('p', { class: 'muted ps-hint rs-flight-hint' });
-  const arrival = el('input', { class: 'input', id: 'rs-arrival', type: 'datetime-local', value: existing?.arrival ?? '' });
+  // 날짜는 여행 Day 칩으로 고른다 (date-field.js). 새 예약은 종류에 맞는 시작값을 칸에 미리 채운다 (lib/date-defaults.js)
+  const dates = state.days.map((d) => d.date).sort();
+  const today = toDateStr(new Date());
+  // 도착·체크아웃은 사용자가 넣기 전까지 일시를 따라 채운다 (이미 넣은 값은 건드리지 않는다)
+  let arrivalFollows = !existing?.arrival;
+  let checkoutFollows = !existing?.checkout;
+  // 도착은 출발 일시에서 시작할 뿐 실제 도착이 아니므로, 사용자가 고치기 전에는 저장하지 않는다 (탑승권에 출발과 같은 도착이 찍히지 않게)
+  const arrivalHint = el('p', { class: 'muted ps-hint rs-arrival-hint', text: '출발 시각에서 시작해요 · 고쳐야 도착으로 저장돼요' });
+  const syncArrivalHint = () => { arrivalHint.hidden = !(arrivalFollows && arrival.value); };
+  const arrival = createDateTimeField({ id: 'rs-arrival', label: '도착 일시', dates, value: existing?.arrival ?? '', onChange: () => { arrivalFollows = false; syncArrivalHint(); } });
   // 출발·도착 공항: 도시 이름이나 코드. 자동완성 목록은 자주 가는 공항 표에서
   const airportList = el('datalist', { id: 'rs-airports' }, ...airportSuggestions().map((a) => el('option', { value: a.label })));
   const airportValue = (v) => String(v ?? '').replace(/\s*\([A-Z]{3}\)$/, '').split('·')[0].trim(); // "오사카·간사이 (KIX)" → "오사카"
@@ -283,7 +294,7 @@ function openDialog(tripId, state, existing = null) {
       el('div', { class: 'field' }, el('label', { for: 'rs-to', text: '도착 공항' }), toAirport)),
     airportList,
     el('label', { for: 'rs-flight', text: '편명' }), flight, flightHint,
-    el('label', { for: 'rs-arrival', text: '도착 일시' }), arrival,
+    arrival.field, arrivalHint,
     el('p', { class: 'muted ps-hint', text: '일시는 출발 시각. 제목을 비워 두면 "인천 → 오사카 · 진에어 LJ313" 처럼 자동으로 채워요.' }));
   function drawFlightHint() {
     const parsed = parseFlightNumber(flight.value);
@@ -294,14 +305,26 @@ function openDialog(tripId, state, existing = null) {
       el('a', { href: flightradarUrl(parsed.iata), target: '_blank', rel: 'noopener', class: 'link-accent', text: 'Flightradar24에서 보기' }));
   }
   flight.addEventListener('input', drawFlightHint);
-  type.addEventListener('change', () => { flightField.hidden = type.value !== 'flight'; checkoutField.hidden = type.value !== 'stay'; locationBox.hidden = type.value === 'flight'; });
+  type.addEventListener('change', () => {
+    flightField.hidden = type.value !== 'flight'; checkoutField.hidden = type.value !== 'stay'; locationBox.hidden = type.value === 'flight';
+    // 새 예약에서 일시를 아직 손대지 않았으면 종류에 맞는 시작값으로 (숙소 15:00 · 항공 09:00 · 식당 12:00 · 기타 비움)
+    if (!existing && !datetime.touched) { datetime.set(reservationStart(type.value, dates, today)); follow(); syncAuto(); }
+  });
   drawFlightHint();
-  const datetime = el('input', { class: 'input', id: 'rs-datetime', type: 'datetime-local', value: existing?.datetime ?? '' });
+  const datetime = createDateTimeField({
+    id: 'rs-datetime', label: '일시', dates, value: existing?.datetime ?? '', presets: ['09:00', '12:00', '15:00', '18:00'],
+    onChange: () => { follow(); syncAuto(); },
+  });
   // 숙소만: 체크아웃. 있으면 체크인~체크아웃 기간의 Day 마다 일정을 만든다
-  const checkout = el('input', { class: 'input', id: 'rs-checkout', type: 'datetime-local', value: existing?.checkout ?? '' });
+  const checkout = createDateTimeField({ id: 'rs-checkout', label: '체크아웃', dates, value: existing?.checkout ?? '', presets: ['10:00', '11:00', '12:00'], onChange: () => { checkoutFollows = false; } });
   const checkoutField = el('div', { class: 'field', hidden: (existing?.type ?? 'etc') !== 'stay' },
-    el('label', { for: 'rs-checkout', text: '체크아웃' }), checkout,
+    checkout.field,
     el('p', { class: 'muted ps-hint', text: '넣으면 체크인 날부터 체크아웃 날까지 날마다 일정(체크인·숙박·체크아웃)이 생겨요' }));
+  function follow() {
+    if (checkoutFollows) checkout.set(checkoutFor(datetime.value, dates));
+    if (arrivalFollows) arrival.set(arrivalFor(datetime.value));
+    syncArrivalHint();
+  }
   const code = el('input', { class: 'input', id: 'rs-code', value: existing?.code ?? '', placeholder: '예약번호' });
   const note = el('textarea', { class: 'input', id: 'rs-note', rows: '3', placeholder: '좌석, 체크인 시간, 주소 등' });
   note.value = existing?.note ?? '';
@@ -324,14 +347,15 @@ function openDialog(tripId, state, existing = null) {
   const autoAdd = el('input', { type: 'checkbox', id: 'rs-auto', checked: !currentLinks.length });
   const autoField = el('label', { class: 'check-inline', for: 'rs-auto' }, autoAdd, '일정에 자동 추가 (일시의 날짜 Day 에 시각 순서로)');
   const syncAuto = () => { autoField.hidden = !datetime.value || !!linked.value; };
-  datetime.addEventListener('input', syncAuto); linked.addEventListener('change', syncAuto); syncAuto();
+  linked.addEventListener('change', syncAuto);
+  if (!existing) { datetime.set(reservationStart(type.value, dates, today)); follow(); } // 기존 예약은 열기만 해서는 아무것도 바꾸지 않는다
+  syncAuto(); syncArrivalHint();
   const dialog = el('dialog', {});
   const form = el('form', { method: 'dialog' },
     el('h2', { text: existing ? '예약 편집' : '예약 추가' }),
     el('div', { class: 'dialog-body' },
-      el('div', { class: 'form-grid' },
-        el('div', { class: 'field' }, el('label', { for: 'rs-type', text: '종류' }), type),
-        el('div', { class: 'field' }, el('label', { for: 'rs-datetime', text: '일시' }), datetime)),
+      el('div', { class: 'field' }, el('label', { for: 'rs-type', text: '종류' }), type),
+      datetime.field,
       flightField, checkoutField,
       el('div', { class: 'field' }, el('label', { for: 'rs-title', text: '제목' }), title),
       locationBox,
@@ -345,6 +369,14 @@ function openDialog(tripId, state, existing = null) {
     e.preventDefault();
     const parsedFlight = type.value === 'flight' ? parseFlightNumber(flight.value) : null;
     const isFlight = type.value === 'flight';
+    // 날짜만 또는 시각만 넣었으면 저장하지 않고 알린다 (일시는 둘 다 있어야 저장할 수 있어 조용히 사라지면 안 된다)
+    const half = [[datetime, '일시'], ...(type.value === 'stay' ? [[checkout, '체크아웃']] : []), ...(isFlight && !arrivalFollows ? [[arrival, '도착 일시']] : [])].find(([f]) => f.missing());
+    if (half) {
+      const [f, name] = half;
+      toast(f.missing() === 'time' ? `${name}의 시각을 넣어 주세요 (비우려면 지우기)` : `${name}의 날짜를 골라 주세요`, { kind: 'error' });
+      f.focusMissing();
+      return;
+    }
     const from = isFlight ? airportValue(fromAirport.value) : '';
     const to = isFlight ? airportValue(toAirport.value) : '';
     // 항공은 제목이 비어 있으면 공항·항공사·편명으로 만든다
@@ -353,7 +385,7 @@ function openDialog(tripId, state, existing = null) {
       type: type.value, title: title.value.trim(), datetime: datetime.value || null, code: code.value.trim(), note: note.value,
       fromAirport: from, toAirport: to,
       checkout: type.value === 'stay' && checkout.value ? checkout.value : null,
-      arrival: type.value === 'flight' && arrival.value ? arrival.value : null,
+      arrival: isFlight && !arrivalFollows && arrival.value ? arrival.value : null, // 손대지 않은 도착(출발에서 시작한 값)은 저장하지 않는다
       ...linkFields(chooseLink(currentLinks, linked.value)), flightNumber: parsedFlight ? parsedFlight.iata : null,
     };
     if (!data.title) { toast('제목을 입력해 주세요', { kind: 'error' }); return; }
