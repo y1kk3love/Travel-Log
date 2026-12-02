@@ -648,3 +648,23 @@ test('장소 창: 날짜(Day)를 바꾸면 추정 시각 칩도 그 날 기준�
   noProblems();
   await page.close();
 });
+
+test('탑승권: 가운데 비행기가 아래 비행 시간 글자를 가리지 않는다 (폰·넓은 화면)', async () => {
+  for (const width of [390, 1280]) {
+    const page = await open('#/trip/T1/reservations', { width, now: '2026-12-02T10:00:00' });
+    await page.locator('.ticket .ticket-line').first().waitFor();
+    // 비행기는 점선의 ::after 라 상자를 직접 못 잰다: 점선 가운데 + 옮긴 만큼(transform) + 글자 높이로 아래 끝을 셈한다
+    const gap = await page.evaluate(() => {
+      const line = document.querySelector('.ticket .ticket-line');
+      const label = line.nextElementSibling;
+      const plane = getComputedStyle(line, '::after');
+      const l = line.getBoundingClientRect();
+      const ty = new DOMMatrix(plane.transform).m42;
+      const planeBottom = l.top + l.height / 2 + ty + parseFloat(plane.height);
+      return label.getBoundingClientRect().top - planeBottom;
+    });
+    assert.ok(gap >= 0, `폭 ${width}: 비행기가 비행 시간 글자를 ${(-gap).toFixed(1)}px 가린다`);
+    noProblems();
+    await page.close();
+  }
+});

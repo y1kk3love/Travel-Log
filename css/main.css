@@ -574,8 +574,10 @@ html[data-nav="same"]::view-transition-new(root) { animation-name: vt-fade-in; a
 .ticket-code-text { font-size: var(--fs-2xl); letter-spacing: -.5px; }
 .ticket-city { font-size: var(--fs-sm); color: var(--muted); min-height: 1.3em; }
 .ticket-time { font-size: var(--fs-md); font-weight: 700; margin-top: 4px; }
-.ticket-plane { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-2xs); padding-bottom: 28px; }
-.ticket-line { width: 90px; height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px); position: relative; }
+.ticket-plane { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-2xs); padding-bottom: 16px; }
+/* 비행기(::after, 높이 약 26px)는 점선 위에 떠 있어 자리를 차지하지 않는다: 위아래 12px 를 비워 아래 비행 시간 글자를 가리지 않게.
+   그만큼 아래 여백(28 → 16)을 줄여 점선 높이는 그대로 */
+.ticket-line { width: 90px; height: 2px; margin: 12px 0; background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px); position: relative; }
 .ticket-line:after { content: '✈'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -55%); background: var(--sf); padding: 0 4px; color: var(--accent-text); font-size: var(--fs-lg); }
 .ticket-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: var(--fs-sm); }
 .ticket-k { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
