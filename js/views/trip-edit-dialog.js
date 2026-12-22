@@ -1,4 +1,5 @@
 import { el, toast, confirmDialog, openModal, onSubmit } from '../ui.js';
+import { emptyHint } from './date-field.js';
 import { updateTripSchedule, countPlacesInDays, watchDays } from '../db.js';
 import { dayList } from '../lib/dates.js';
 import { planScheduleChange } from '../lib/schedule.js';
@@ -8,6 +9,7 @@ export function openTripEditDialog(trip) {
   const title = el('input', { class: 'input', id: 'te-title', value: trip.title, required: true });
   const start = el('input', { class: 'input', id: 'te-start', type: 'date', value: trip.startDate, required: true });
   const end = el('input', { class: 'input', id: 'te-end', type: 'date', value: trip.endDate, required: true });
+  emptyHint(start); emptyHint(end);
   const hint = el('p', { class: 'muted ps-hint', text: '시작일을 바꾸면 모든 Day 날짜가 같이 밀리고 장소는 그대로예요. 종료일을 늘리면 뒤에 Day가 추가되고, 줄이면 뒤쪽 Day가 사라져요.' });
   const dialog = el('dialog', {});
   const form = el('form', { method: 'dialog' },

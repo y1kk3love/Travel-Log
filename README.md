@@ -44,6 +44,8 @@ npm run test:rules
 npm run test:ui
 ```
 
+아이폰 사파리와 같은 엔진(WebKit)으로도 돌릴 수 있다. 처음 한 번 `npx playwright-core install webkit` 으로 받고, 환경 변수 `PW_BROWSER=webkit` 을 준다. 윈도우용 WebKit 에는 날짜·시간 칸과 흐림 효과가 없고, 키보드·화면 확대는 실제 아이폰에서만 볼 수 있다.
+
 코드 검사 (ESLint: 안 쓰는 import·선언 안 한 이름 같은 실수):
 
 ```bash

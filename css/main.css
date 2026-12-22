@@ -11,8 +11,8 @@
   /* 모서리: 6 · 8 · 10 · 12 · 16 · 22 여섯 단계 (알약은 999px, 원은 50%) */
   --radius-xs: 6px; --radius-sm: 8px; --radius-md: 10px; --radius: 12px; --radius-lg: 16px; --radius-xl: 22px;
   /* 글자 크기: 본문 15px 을 가운데 두고 아홉 단계. 규칙에는 px 를 직접 적지 않고 이 토큰만 쓴다 (tests/css.test.js)
-     micro 는 도장·키카드 띠 같은 장식 글자 전용 */
-  --fs-micro: 10px; --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 17px;
+     micro 는 도장·키카드 띠 같은 장식 글자 전용, input 은 손가락으로 쓰는 기기의 입력칸 전용 (맨 아래 "아이폰 사파리") */
+  --fs-micro: 10px; --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-input: 16px; --fs-lg: 17px;
   --fs-xl: 20px; --fs-2xl: 22px; --fs-3xl: 28px; --fs-4xl: 34px;
   --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.32, 1.35, .4, 1); /* 통통 튀는 spring 은 체크·도장·핀·Day 알약처럼 작은 반응에만 */
   /* 움직임 기준 (Emil Kowalski·Apple HIG·Material 3): 열기는 빠르게 시작해 감속, 닫기는 더 짧게 가속, 시트·화면 전환은 iOS 곡선 */
@@ -62,7 +62,7 @@ h1, h2, h3 { margin: 0; font-weight: 800; letter-spacing: -.4px; }
 p { margin: 0; }
 code { font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-sm); background: var(--line-soft); padding: 2px 6px; border-radius: var(--radius-xs); }
 .muted { color: var(--muted); }
-.screen-center { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+.screen-center { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
 .screen-center h1 { font-size: var(--fs-4xl); letter-spacing: -.8px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -92,7 +92,9 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-sm); 
 .field label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .input { height: 44px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius); background: var(--field); width: 100%; transition: border-color .15s, background .15s; }
 textarea.input { height: auto; min-height: 88px; padding: 10px 12px; resize: vertical; line-height: 1.6; }
-.input:focus { outline: none; border-color: var(--accent-text); background: var(--sf); }
+.input:focus { outline: none; border-color: var(--accent-text); background-color: var(--sf); }
+/* 고르기 칸: 브라우저마다 다른 기본 모양(사파리는 회색 버튼)을 끄고 화살표를 직접 그린다 */
+select.input { -webkit-appearance: none; appearance: none; padding-right: 32px; text-overflow: ellipsis; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%); background-position: right 17px center, right 12px center; background-size: 5px 5px; background-repeat: no-repeat; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
 /* ---- 면·배지 ---- */
@@ -124,6 +126,7 @@ dialog:modal { inset-block: var(--vv-top, 0px) calc(100% - var(--vv-top, 0px) - 
 html.scroll-locked { overscroll-behavior: none; }
 @media (max-width: 900px), (pointer: coarse) { html.scroll-locked, html.scroll-locked body { overflow: hidden; } }
 dialog::backdrop { background: rgba(0, 0, 0, .3); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+dialog:focus { outline: none; } /* 폰에서는 창 자체에 포커스를 둔다 (ui.js openModal) */
 dialog[open] { animation: dialog-in .25s var(--ease-out); }
 @keyframes dialog-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 dialog h2 { font-size: var(--fs-xl); margin-bottom: 16px; }
@@ -199,7 +202,7 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .planner-map { flex-grow: 1; position: relative; background: var(--map); border-radius: var(--radius-lg); overflow: hidden; margin: 0 24px 24px 0; }
 .map-box { position: absolute; inset: 0; }
 .map-controls { position: absolute; left: 12px; top: 12px; z-index: 10; display: flex; gap: 6px; }
-.map-toggle { height: 32px; padding: 0 12px; font-size: var(--fs-xs); background: var(--glass); backdrop-filter: blur(8px); color: var(--muted); box-shadow: 0 2px 8px rgba(0, 0, 0, .12); border-radius: 999px; }
+.map-toggle { height: 32px; padding: 0 12px; font-size: var(--fs-xs); background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: var(--muted); box-shadow: 0 2px 8px rgba(0, 0, 0, .12); border-radius: 999px; }
 .map-toggle.active { color: var(--ink); font-weight: 700; background: var(--sf); }
 /* Day 탭은 일정을 스크롤해도 위에 붙어 있다 (넓은 화면: 패널 맨 위, 폰: 여행 탭 바로 아래 — 아래 반응형 참고) */
 .day-tabs { display: flex; gap: 8px; padding: 12px 0; overflow-x: auto; flex-shrink: 0; scrollbar-width: none; position: sticky; top: 0; z-index: 30; background: var(--bg); }
@@ -280,7 +283,7 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .pool-actions .btn { flex: 1; }
 /* 보관함에서 고르는 중: 목록이 길어도 "Day에 넣기"가 화면 아래에 붙어 따라온다 */
 .pool .select-bar { position: sticky; bottom: 12px; z-index: 5; margin: 10px 0 0; background: var(--sf); box-shadow: var(--shadow-float); }
-.pool .select-bar .pool-move { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.pool .select-bar .pool-move { background-color: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
 .pool .select-bar .pool-move:disabled { opacity: .5; }
 .pool-select { margin: 0 4px; }
 /* 곳이 많을 때: 분류 칩으로 걸러 보고(한 줄, 넘치면 옆으로 민다), 지역별로 묶는다 */
@@ -360,7 +363,7 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .photo-open img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .photo-open.loading { opacity: .5; cursor: progress; } /* 원본을 받는 중 */
 .lightbox { position: fixed; inset: 0; z-index: 1300; background: rgba(0, 0, 0, .92); display: flex; align-items: center; justify-content: center; cursor: zoom-out; animation: fade-in .25s var(--ease); }
-.lightbox img { max-width: 100vw; max-height: 100vh; object-fit: contain; }
+.lightbox img { max-width: 100vw; max-height: 100vh; max-height: 100dvh; object-fit: contain; }
 .lightbox-close { position: absolute; top: 12px; right: 12px; color: #fff; transition: opacity .15s; }
 /* 닫을 때: 검은 배경이 옅어지고 사진은 썸네일 자리로 (ui.js openLightbox) */
 .lightbox { transition: background-color .22s var(--ease-exit); }
@@ -856,3 +859,17 @@ dialog:not([open])::backdrop { background-color: rgba(0, 0, 0, 0); }
 #app { transition: transform .5s var(--ease-sheet), clip-path .5s var(--ease-sheet); }
 html.sheet-backdrop, html.sheet-backdrop body { background: #000; }
 html.sheet-backdrop #app { background: var(--bg); }
+
+/* ---- 아이폰 사파리 ---- */
+/* 16px 보다 작은 입력칸을 누르면 사파리가 화면을 확대하고 되돌리지 않는다. 손가락으로 쓰는 기기에서는 입력칸 글자를 모두 16px 로 */
+@media (pointer: coarse) { input, select, textarea, .pool-move, .inline-input, .expense-rates input { font-size: var(--fs-input); } }
+/* 아래는 iOS 에만 (-webkit-touch-callout 은 iOS 에만 있다). 안드로이드의 글자 크기 설정·날짜 칸 화살표는 그대로 둔다 */
+@supports (-webkit-touch-callout: none) {
+  html { -webkit-text-size-adjust: 100%; } /* 가로로 돌리면 글자를 멋대로 키운다 */
+  button, a, label { touch-action: manipulation; } /* +30분 칩처럼 빠르게 두 번 누르면 화면을 확대한다 */
+  .drag-handle { touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; } /* 누르고 있으면 옆 글자가 선택된다 */
+  /* 날짜·시각 칸의 기본 모양은 최소 폭이 있어 칸 밖으로 넘치고 글자가 가운데로 간다 */
+  input[type="date"].input, input[type="time"].input { -webkit-appearance: none; appearance: none; min-width: 0; }
+  .input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+}
+.input[data-hint]::before { content: attr(data-hint); flex-shrink: 0; color: var(--muted); } /* date-field.js emptyHint */

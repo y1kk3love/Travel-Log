@@ -1,18 +1,22 @@
 // 화면 테스트 (npm run test:ui): 실제 화면 코드를 가짜 데이터(harness/)로 띄워 주요 흐름이 깨지지 않았는지 본다.
 // 로그인·Firebase·구글 지도 없이 돈다 — 이 컴퓨터 밖으로 나가는 요청은 모두 막는다 (지도 로드 한도도 쓰지 않는다).
 // 브라우저는 내려받지 않고 설치된 크롬(없으면 엣지)을 쓴다. CI(ubuntu) 에는 크롬이 들어 있다.
+// PW_BROWSER=webkit 이면 아이폰 사파리와 같은 엔진으로 같은 테스트를 돈다 (처음 한 번 npx playwright-core install webkit).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 
+const IS_WEBKIT = process.env.PW_BROWSER === 'webkit';
+
 let server, browser, base;
+const outside = (url) => url.protocol !== 'blob:' && url.hostname !== '127.0.0.1'; // 기기 안 사진(blob:)은 밖이 아니다 (WebKit 은 이것도 물어본다)
 const problems = []; // 화면에서 난 오류 (테스트마다 비운다)
 
 before(async () => {
@@ -25,6 +29,7 @@ before(async () => {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}/harness/`;
+  if (IS_WEBKIT) { browser = await webkit.launch(); return; }
   const channels = process.env.PW_CHANNEL ? [process.env.PW_CHANNEL] : ['chrome', 'msedge'];
   let lastError;
   for (const channel of channels) {
@@ -35,13 +40,16 @@ before(async () => {
 after(async () => { await browser?.close(); await new Promise((r) => server.close(r)); });
 
 // 폰 크기 화면을 연다. 밖으로 나가는 요청(글꼴·지도·날씨)은 막는다
+// touch: 손가락으로 쓰는 폰으로 (pointer: coarse)
 // now: 오늘을 고정한다 (여행 중인지에 따라 달라지는 시작값을 확인할 때)
-async function open(hash, { width = 390, height = 844, now = null, userAgent = undefined } = {}) {
+async function open(hash, { width = 390, height = 844, now = null, userAgent = undefined, touch = false } = {}) {
   problems.length = 0;
-  const page = await browser.newPage({ viewport: { width, height }, userAgent });
+  const page = await browser.newPage({ viewport: { width, height }, userAgent, ...(touch ? { isMobile: true, hasTouch: true } : {}) });
   page.setDefaultTimeout(process.env.CI ? 30000 : 10000); // 없는 것을 기다리다 실패할 때 오래 걸리지 않게
-  await page.route((url) => url.hostname !== '127.0.0.1', (route) => route.abort());
+  await page.route(outside, (route) => route.abort());
   page.on('pageerror', (err) => problems.push(String(err)));
+  // 윈도우용 WebKit 은 화면 전환(View Transitions)에서 브라우저가 통째로 죽는다. 전환만 끄고 본다
+  if (IS_WEBKIT) await page.addInitScript(() => { Document.prototype.startViewTransition = undefined; });
   if (now) await page.clock.setFixedTime(new Date(now));
   await page.goto(base + hash);
   return page;
@@ -205,7 +213,7 @@ test('넓은 화면: 지출은 두 단이고 정산 영수증은 종이 폭을 �
 
 test('시작 실패: 모듈 하나가 옛 파일이라 앱이 시작하지 못하면 한 번 스스로 다시 열어 정상으로 돌아온다', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await page.route((url) => url.hostname !== '127.0.0.1', (route) => route.abort());
+  await page.route(outside, (route) => route.abort());
   // 배포 직후처럼: 첫 번째로 받는 router.js 는 app.js 가 찾는 이름이 없는 "옛 파일"
   let served = 0;
   await page.route('**/js/router.js', (route) => {
@@ -222,7 +230,7 @@ test('시작 실패: 모듈 하나가 옛 파일이라 앱이 시작하지 못�
 
 test('시작 실패: 다시 열어도 안 되면 계속 돌지 않고 "다시 열기" 안내를 보여 준다', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await page.route((url) => url.hostname !== '127.0.0.1', (route) => route.abort());
+  await page.route(outside, (route) => route.abort());
   let served = 0;
   await page.route('**/js/router.js', (route) => { served += 1; route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: 'export const old = true;' }); });
   await page.goto(`${base}#/`);
@@ -368,7 +376,7 @@ test('창이 열린 동안 뒤 페이지는 스크롤되지 않고, 닫으면 �
 test('키보드가 올라와 보이는 영역이 줄면, 장소 창은 그 영역 안(키보드 위)에 머문다 (iOS 에서 창 전체가 밀려 올라가던 것)', async () => {
   problems.length = 0;
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await page.route((url) => url.hostname !== '127.0.0.1', (route) => route.abort());
+  await page.route(outside, (route) => route.abort());
   page.on('pageerror', (err) => problems.push(String(err)));
   // iOS 는 키보드가 올라와도 화면(레이아웃) 크기는 그대로고, 보이는 영역(visualViewport)만 줄고 위로 밀린다. 그걸 흉내 낸다
   await page.addInitScript(() => {
@@ -517,7 +525,7 @@ test('지출: 날짜는 Day 칩으로 고르고, 여행 밖 날짜는 "다른 �
   await dialog.waitFor({ state: 'detached' });
   assert.equal((await docsNow(page, 'watchExpenses')).find((e) => e.title === '후시미 기념품').date, '2027-02-15');
   // 여행 전에 낸 돈: 열면 "다른 날 · 1/30" 이 고른 상태로 보이고, 그대로 저장해도 날짜가 바뀌지 않는다
-  await page.evaluate(async () => { const db = await import('/js/db.js'); await db.updateExpense('T1', 'E2', { date: '2027-01-30' }); });
+  await page.evaluate(async () => { const db = await import('/js/db.js'); await db.updateExpense('T1', 'E2', { date: '2027-01-30' }); await new Promise((r) => setTimeout(r, 200)); }); // 목록이 새로 그려진 뒤에 누른다
   await page.locator('.expense-row .tl-body', { hasText: '공항 리무진' }).click();
   dialog = page.locator('dialog[open]');
   assert.equal(await activeDay(dialog, 'ex-date'), null);
@@ -606,7 +614,7 @@ test('Day 칩·빠른 칩: 키보드로 누른 뒤에도 포커스가 그 칩에
 test('지출: "다른 날" 칸을 비우면 날짜도 비워 저장한다 (칸은 비었는데 옛 날짜가 저장되지 않게)', async () => {
   const page = await open('#/trip/T1/expenses', { now: '2026-12-01T10:00:00' });
   await page.locator('.expense-row .tl-body', { hasText: '공항 리무진' }).waitFor();
-  await page.evaluate(async () => { const db = await import('/js/db.js'); await db.updateExpense('T1', 'E2', { date: '2027-01-30' }); });
+  await page.evaluate(async () => { const db = await import('/js/db.js'); await db.updateExpense('T1', 'E2', { date: '2027-01-30' }); await new Promise((r) => setTimeout(r, 200)); }); // 목록이 새로 그려진 뒤에 누른다
   await page.locator('.expense-row .tl-body', { hasText: '공항 리무진' }).click();
   const dialog = page.locator('dialog[open]');
   await dialog.locator('#ex-date-other').fill('');
@@ -833,4 +841,61 @@ test('여행 내보내기: 여행 메뉴에서 일정·체크리스트·예약·
   assert.ok(data.places.some((p) => p.name === '오사카성') && data.expenses.length && data.reservations.length && data.checklist.length && data.days.length === 4);
   noProblems();
   await page.close();
+});
+
+// ---- 아이폰 ----
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+
+test('폰: 글을 넣거나 고르는 칸의 글자는 모두 16px 이상 (아이폰 사파리는 더 작은 칸을 누르면 화면을 확대한다)', async () => {
+  const small = (page) => page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=file]), select, textarea')]
+    .filter((n) => n.getClientRects().length && parseFloat(getComputedStyle(n).fontSize) < 16).map((n) => `${n.id || n.className} ${getComputedStyle(n).fontSize}`));
+  const add = async (page, name) => { await page.getByRole('button', { name }).first().click(); await page.locator('dialog[open], .sheet-overlay.open').first().waitFor(); };
+  for (const [hash, name] of [['#/', '새 여행'], ['#/trip/T1', '장소 추가'], ['#/trip/T1/checklist', null], ['#/trip/T1/reservations', '예약 추가'], ['#/trip/T1/expenses', '지출 추가']]) {
+    const page = await open(hash, { touch: true });
+    await page.locator('.trip-feature, .tl-item, .check-group, .ticket, .expense-row').first().waitFor();
+    if (name) await add(page, name);
+    assert.deepEqual(await small(page), [], `${hash} ${name ?? ''}`);
+    noProblems();
+    await page.close();
+  }
+});
+
+test('폰: 메뉴·확인 창을 열어도 첫 버튼에 포커스 테두리가 생기지 않는다. 예약 추가는 키보드 없이 맨 위부터 보인다', async () => {
+  const page = await open('#/trip/T1', { touch: true });
+  const focused = () => page.evaluate(() => document.activeElement.tagName);
+  await page.locator('.day-more').tap();
+  await page.locator('dialog.action-menu[open]').waitFor();
+  assert.equal(await focused(), 'DIALOG', '메뉴');
+  assert.equal(await page.locator('dialog.action-menu').evaluate((n) => getComputedStyle(n).outlineStyle), 'none');
+  await page.keyboard.press('Escape');
+  await page.locator('dialog').waitFor({ state: 'detached' });
+  await page.goto(base + '#/trip/T1/reservations');
+  await page.getByRole('button', { name: '예약 추가' }).tap();
+  const dialog = page.locator('dialog[open]');
+  await dialog.waitFor();
+  assert.equal(await focused(), 'DIALOG', '예약 추가');
+  assert.equal(await dialog.evaluate((n) => n.scrollTop), 0, '제목과 종류가 먼저 보인다');
+  noProblems();
+  await page.close();
+});
+
+test('아이폰: 비어 있는 날짜·시간 칸에 안내 글자가 보이고, 값을 넣으면 사라진다 (사파리는 빈 상자로만 그린다)', { skip: IS_WEBKIT && '윈도우용 WebKit 에는 날짜·시간 칸이 없다' }, async () => {
+  const page = await open('#/', { touch: true, userAgent: IPHONE_UA });
+  const hint = (selector) => page.locator(selector).evaluate((n) => getComputedStyle(n, '::before').content);
+  await page.getByRole('button', { name: '새 여행' }).click();
+  assert.equal(await hint('#nt-start'), '"날짜 선택"');
+  await page.locator('#nt-start').fill('2027-03-01');
+  assert.equal(await hint('#nt-start'), 'none');
+  await page.keyboard.press('Escape');
+  await page.goto(base + '#/trip/T1/reservations');
+  await page.getByRole('button', { name: '예약 추가' }).click();
+  assert.equal(await hint('#rs-datetime-time'), '"시각 선택"');
+  await page.locator('dialog[open] .quick-times .chip').first().click();
+  assert.equal(await hint('#rs-datetime-time'), 'none', '빠른 칩으로 넣어도');
+  noProblems();
+  await page.close();
+  const pc = await open('#/', { width: 1280, height: 800 });
+  await pc.getByRole('button', { name: '새 여행' }).click();
+  assert.equal(await pc.locator('#nt-start').evaluate((n) => getComputedStyle(n, '::before').content), 'none', '다른 브라우저는 스스로 안내를 보여 준다');
+  await pc.close();
 });

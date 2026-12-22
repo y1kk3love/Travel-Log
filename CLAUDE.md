@@ -16,6 +16,7 @@ Everything in the repo is written in Korean: code comments, UI copy (friendly í•
 npm test                                                     # unit tests (node --test "tests/**/*.test.js"), no npm install needed
 npm run lint                                                 # ESLint (mistake-catching rules only, no formatting); needs npm install
 npm run test:ui                                              # browser smoke tests on harness/ (playwright-core + installed Chrome, else Edge; PW_CHANNEL=chrome|msedge picks one; no network)
+                                                             # PW_BROWSER=webkit runs them on Safari's engine (once: npx playwright-core install webkit). The Windows build has no date/time inputs, no blur, no real iOS keyboard or zoom
 node --test tests/dates.test.js                              # one file
 node --test --test-name-pattern="addDays" tests/dates.test.js  # one test by name
 npm run test:rules        # Firestore rules tests on the emulator (needs npm install + Java 21; project demo-travel-log, port 8181)
@@ -68,6 +69,8 @@ Run tests from the repo root; several of them read files by cwd-relative paths. 
 - Maps quotas: the console sets tight daily quotas, and unused Maps methods are set to 0. Don't add new Maps API methods without considering cost. When the Google quota runs out, search falls back to Nominatim (`js/geocode.js`), but only on Enter or the button: Nominatim's usage policy forbids search-as-you-type.
 - Weather: Open-Meteo, only for dates within 15 days.
 - Short `maps.app.goo.gl` links: the app follows them natively. The web follows them through `relay/maps-link.gs`, an Apps Script that has to be redeployed by hand in the Apps Script editor (new version, same URL).
+
+**iPhone Safari.** iOS-only rules sit at the end of `css/main.css`, inside `@supports (-webkit-touch-callout: none)` so Android keeps its own behavior. On touch devices every input, select and textarea must be at least 16px (`--fs-input`), otherwise Safari zooms the page on focus. `js/viewport.js` places sheets and dialogs above the keyboard; `lib/keyboard.js` decides what counts as a keyboard (not page zoom, not the 24px iOS 26 leaves behind). `openModal` focuses the dialog itself on touch devices. Empty date/time inputs get their hint text from `emptyHint` (`views/date-field.js`).
 
 ## Tests that guard repo-wide rules
 

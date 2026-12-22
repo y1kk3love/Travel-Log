@@ -8,9 +8,22 @@ import { el } from '../ui.js';
 import { dayChipLabel, splitDateTime, joinDateTime, shiftDateTime } from '../lib/date-defaults.js';
 import { addMinutes } from '../lib/timeline.js';
 import { parseDate } from '../lib/dates.js';
+import { platformOf } from '../lib/directions.js';
 
 const shortDate = (date) => { const d = parseDate(date); return `${d.getMonth() + 1}/${d.getDate()}`; };
 const fire = (input) => input.dispatchEvent(new Event('input', { bubbles: true })); // 폼의 "고침" 표시도 따라오게
+
+// 아이폰 사파리는 비어 있는 날짜·시각 칸을 글자 없는 빈 상자로 그린다. 무엇을 하는 칸인지 알게 안내 글자를 붙인다
+// (css: .input[data-hint]). 돌려주는 함수는 프로그램이 값을 넣은 뒤에 부른다 (그때는 input 이벤트가 없다)
+export function emptyHint(input) {
+  if (platformOf({ ua: navigator.userAgent, touchPoints: navigator.maxTouchPoints }) !== 'ios') return () => {};
+  const text = input.type === 'date' ? '날짜 선택' : '시각 선택';
+  const sync = () => { if (input.value) delete input.dataset.hint; else input.dataset.hint = text; };
+  input.addEventListener('input', sync);
+  input.addEventListener('change', sync);
+  sync();
+  return sync;
+}
 
 // 칩 줄을 다시 그릴 때 키보드 포커스를 지킨다: 누른 칩이 새 칩으로 바뀌어도 같은 칩(data-key)으로 돌려준다
 function redrawKeepingFocus(row, children, fallback = null) {
@@ -38,6 +51,7 @@ function dayChips({ id, dates, value, onPick }) {
   let otherOpen = false;
   const row = el('div', { class: 'day-chips' });
   const other = el('input', { class: 'input dt-other', id: `${id}-other`, type: 'date', 'aria-label': '다른 날짜' });
+  const syncHint = emptyHint(other);
   other.addEventListener('change', () => onPick(other.value)); // 비우면 날짜도 비운다 (칸은 빈데 옛 날짜가 저장되지 않게)
   function draw() {
     const inTrip = dates.includes(current);
@@ -56,7 +70,7 @@ function dayChips({ id, dates, value, onPick }) {
       }, outside ? `다른 날 · ${shortDate(current)}` : '다른 날')]);
     row.hidden = !dates.length; // Day 가 없으면(여행 정보를 아직 못 받음) 기본 달력 칸만
     other.hidden = !(otherOpen || outside || !dates.length);
-    if (document.activeElement !== other) other.value = current;
+    if (document.activeElement !== other) { other.value = current; syncHint(); }
     revealActive(row);
   }
   draw();
@@ -99,8 +113,10 @@ export function createQuickTimes({ input, presets = [], estimate = null, shift =
     fire(input);
   };
   const chip = (text, onClick, title = null) => el('button', { type: 'button', class: 'chip', title, dataset: { key: text }, onClick }, text);
+  const syncHint = emptyHint(input);
   function draw() {
     const has = !!input.value;
+    syncHint();
     // 누른 칩이 사라지면(추정 칩) 시각 칸으로 포커스를 돌린다
     redrawKeepingFocus(row, [
       ...(estimate && !has ? [chip(`~${estimate}`, () => pick(estimate), '앞 장소의 시간·머무는 시간으로 추정한 도착 시각')] : []),

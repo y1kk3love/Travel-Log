@@ -1,4 +1,5 @@
 import { el, clear, toast, openModal, icon, onSubmit } from '../ui.js';
+import { emptyHint } from './date-field.js';
 import { topbar } from './topbar.js';
 import { watchTrips, createTrip, tripStats, coverBytes, myAllowedEntry } from '../db.js';
 import { bytesToObjectUrl } from '../photo.js';
@@ -141,6 +142,7 @@ function openNewTripDialog() {
   const title = el('input', { class: 'input', id: 'nt-title', required: true, placeholder: '예: 오사카 · 교토' });
   const start = el('input', { class: 'input', id: 'nt-start', type: 'date', required: true });
   const end = el('input', { class: 'input', id: 'nt-end', type: 'date', required: true });
+  emptyHint(start); emptyHint(end);
   const dialog = el('dialog', {});
   const form = el('form', { method: 'dialog' },
     el('h2', { text: '새 여행' }),

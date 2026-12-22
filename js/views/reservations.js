@@ -1,4 +1,4 @@
-import { el, clear, toast, confirmDialog, openModal, icon, linkedText, openLightbox, onSubmit, tabHead } from '../ui.js';
+import { el, clear, toast, confirmDialog, openModal, icon, linkedText, openLightbox, onSubmit, tabHead, isTouchDevice } from '../ui.js';
 import {
   watchReservations, saveReservation, deleteReservation, watchPlaces, watchDays,
   addReservationFile, getReservationFile, deleteReservationFile, FILE_MAX_BYTES, updatePlace, setPlacesLocation,
@@ -413,5 +413,6 @@ function openDialog(tripId, state, existing = null) {
       dialog.close();
     } catch (err) { console.error(err); toast('저장하지 못했어요', { kind: 'error' }); }
   });
-  dialog.append(form); openModal(dialog); title.focus();
+  dialog.append(form); openModal(dialog);
+  if (!isTouchDevice()) title.focus(); // 폰에서는 키보드가 올라오며 맨 위의 종류·일시를 지나쳐 버린다
 }

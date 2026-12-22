@@ -168,6 +168,8 @@ export function openModal(dialog) {
   dialog.addEventListener('close', () => { entry.release(); unlockScroll(); window.removeEventListener('hashchange', onRoute); setTimeout(() => dialog.remove(), reduceMotion() ? 0 : 170); });
   document.body.append(dialog);
   dialog.showModal();
+  // 브라우저는 첫 버튼에 포커스를 두는데, 사파리는 손가락으로 연 창에도 그 버튼에 파란 테두리를 그린다. 폰에서는 창 자체에 둔다
+  if (isTouchDevice()) { dialog.tabIndex = -1; dialog.focus({ preventScroll: true }); }
   lockScroll(); // 창이 열린 동안 뒤 페이지가 스크롤되지 않게
   raiseToasts(document.getElementById('toast-root')); // 떠 있던 알림은 새 창 위로
 }

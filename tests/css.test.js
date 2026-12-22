@@ -41,9 +41,9 @@ test('화면 전환(홈 ↔ 여행): 속도·흐림·블러·밀리는 거리는
 // 규칙 부분: 토큰을 정하는 :root 블록(밝은 화면·어두운 화면)을 뺀 나머지
 const rulesOnly = css.replace(/\r\n/g, '\n').replace(/:root \{[\s\S]*?\n\s*\}/g, '');
 
-test('글자 크기: 규칙에는 px 를 직접 적지 않고 --fs-* 토큰만 쓴다 (아홉 단계 + 장식용 micro)', () => {
+test('글자 크기: 규칙에는 px 를 직접 적지 않고 --fs-* 토큰만 쓴다 (아홉 단계 + 장식용 micro + 폰 입력칸용 input)', () => {
   const tokens = [...css.matchAll(/--fs-[\w-]+: (\d+)px/g)].map((m) => Number(m[1]));
-  assert.deepEqual(tokens, [10, 11, 12, 13, 15, 17, 20, 22, 28, 34]);
+  assert.deepEqual(tokens, [10, 11, 12, 13, 15, 16, 17, 20, 22, 28, 34]);
   const sizes = [...rulesOnly.matchAll(/font-size: ?([^;}]+)/g)].map((m) => m[1].trim());
   assert.ok(sizes.length > 100);
   for (const v of sizes) assert.match(v, /^(var\(--fs-[\w-]+\)|calc\(var\(--fs-micro\) \* \.85\))$/, `font-size: ${v} — 토큰을 쓸 것`);
@@ -148,4 +148,21 @@ test('움직임 기준: 마우스를 올릴 때만 hover, 대화상자·메뉴·
   assert.match(css, /font-variant-numeric: tabular-nums/);
   // hover 가 없는 터치 화면(가로 태블릿 등 900px 초과)에서도 체크리스트 수정·삭제 버튼이 보인다
   assert.match(css, /@media \(hover: none\) \{ \.check-edit, \.check-delete \{ opacity: 1; \} \}/);
+});
+
+test('아이폰 사파리: 날짜·시간·고르기 칸은 기본 모양을 끄고(칸 밖으로 넘침·가운데 글자), 흐림 효과에는 -webkit- 도 적는다', () => {
+  assert.match(css, /input\[type="date"\]\.input, input\[type="time"\]\.input \{ -webkit-appearance: none; appearance: none; min-width: 0; \}/);
+  assert.match(css, /::-webkit-date-and-time-value \{ text-align: left;/);
+  assert.match(css, /select\.input \{ -webkit-appearance: none; appearance: none;/);
+  for (const [rule] of css.matchAll(/\{[^{}]*[ ;]backdrop-filter:[^{}]*\}/g)) assert.ok(rule.includes('-webkit-backdrop-filter:'), rule.slice(0, 120));
+});
+
+test('아이폰 사파리: 가로 화면 글자 확대·버튼 두 번 눌러 확대·끌기 손잡이의 글자 선택을 끄고, 화면을 채우는 높이에 100vh 만 쓰지 않는다', () => {
+  const ios = css.replace(/\r\n/g, '\n').match(/@supports \(-webkit-touch-callout: none\) \{\n([\s\S]*?)\n\}/)[1];
+  assert.match(ios, /html \{ -webkit-text-size-adjust: 100%; \}/);
+  assert.match(ios, /button, a, label \{ touch-action: manipulation; \}/);
+  assert.match(ios, /\.drag-handle \{ touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; \}/); // 버튼이라 위 규칙과 겹쳐도 끌기가 먼저
+  // 사파리의 100vh 는 주소창이 접혔을 때 높이라, 주소창이 있으면 아래가 잘리거나 밀린다
+  assert.match(css, /\.screen-center \{ min-height: 100vh; min-height: 100svh;/);
+  assert.match(css, /\.lightbox img \{ max-width: 100vw; max-height: 100vh; max-height: 100dvh;/);
 });

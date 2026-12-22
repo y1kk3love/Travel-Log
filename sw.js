@@ -45,6 +45,7 @@ const PRECACHE = [
   "js/lib/gesture.js",
   "js/lib/image.js",
   "js/lib/invite.js",
+  "js/lib/keyboard.js",
   "js/lib/members.js",
   "js/lib/motion.js",
   "js/lib/nav.js",
