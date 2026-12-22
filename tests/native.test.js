@@ -219,3 +219,14 @@ test('native: shareText 는 앱이면 안드로이드 공유 창(ShareIntent.sha
   delete globalThis.window;
   assert.equal(await (await fresh()).shareText({ title: 't', text: 'x' }), false);
 });
+
+test('native: shareFile 은 앱이면 파일을 만들어 공유 창(ShareIntent.shareFile)을 열고 true, 웹·예전 앱은 false', async () => {
+  const calls = [];
+  globalThis.window = { Capacitor: { isNativePlatform: () => true, Plugins: { ShareIntent: { shareFile: async (o) => { calls.push(o); return {}; } } } } };
+  assert.equal(await (await fresh()).shareFile({ name: '여행.json', text: '{}' }), true);
+  assert.deepEqual(calls, [{ name: '여행.json', text: '{}' }]);
+  globalThis.window.Capacitor.Plugins.ShareIntent.shareFile = async () => { throw new Error('not implemented'); };
+  assert.equal(await (await fresh()).shareFile({ name: 'a', text: 'x' }), false);
+  delete globalThis.window;
+  assert.equal(await (await fresh()).shareFile({ name: 'a', text: 'x' }), false);
+});

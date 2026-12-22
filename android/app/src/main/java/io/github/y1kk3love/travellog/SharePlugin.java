@@ -1,7 +1,11 @@
 package io.github.y1kk3love.travellog;
 
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.net.Uri;
+
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -9,8 +13,12 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -20,6 +28,7 @@ import java.util.Set;
  * take: MainActivity 가 받은 공유 인텐트(글자)를 한 번 돌려주고 비운다 — 앱으로 돌아올 때마다 같은 공유가 다시 열리지 않게.
  * resolveLink: 구글 지도 앱의 짧은 링크(maps.app.goo.gl)를 따라가 긴 구글 지도 주소를 돌려준다.
  *   웹뷰의 fetch 는 CORS 때문에 리디렉트 주소를 볼 수 없어서 네이티브에서 한다.
+ * shareText / shareFile: 글이나 파일(여행 내보내기)을 안드로이드 공유 창으로 보낸다.
  */
 @CapacitorPlugin(name = "ShareIntent")
 public class SharePlugin extends Plugin {
@@ -53,6 +62,41 @@ public class SharePlugin extends Plugin {
         if (!title.isEmpty()) send.putExtra(Intent.EXTRA_SUBJECT, title);
         Intent chooser = Intent.createChooser(send, title.isEmpty() ? null : title);
         chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { new ComponentName(getContext(), ShareActivity.class) });
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().startActivity(chooser);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("공유 창을 열지 못했어요", e);
+            }
+        });
+    }
+
+    // 글을 파일로 만들어 공유 창으로 보낸다 (여행 내보내기). 앱 캐시에 쓰고, 받는 앱에는 그 파일을 읽을 권한만 준다.
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        String name = new File(call.getString("name", "travel-log.json")).getName(); // 폴더는 떼고 파일 이름만
+        String text = call.getString("text", "");
+        Intent chooser;
+        try {
+            File dir = new File(getContext().getCacheDir(), "export");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("export 폴더를 만들지 못했어요");
+            File file = new File(dir, name);
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+            }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("application/json");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.setClipData(ClipData.newRawUri(name, uri)); // 공유 창과 고른 앱까지 읽기 권한이 이어지게
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            chooser = Intent.createChooser(send, null);
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception e) {
+            call.reject("파일을 만들지 못했어요", e);
+            return;
+        }
         getActivity().runOnUiThread(() -> {
             try {
                 getActivity().startActivity(chooser);

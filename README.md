@@ -68,6 +68,7 @@ main 에 올리면 GitHub Actions(`.github/workflows/test.yml`)가 코드 검사
 - `js/app.js` 로그인 분기 → `js/router.js` 해시 라우팅 → `js/views/*`
 - `js/db.js` Firestore 접근 전부
 - `js/lib/*` 순수 계산 (테스트 대상)
+- 여행 내보내기: 여행 화면 ··· → "파일로 내보내기" (`js/trip-file.js`, 형식은 `js/lib/trip-export.js`). 일정·체크리스트·예약·지출을 JSON 하나로 만든다. 사진·첨부 파일은 빠지고, 다시 불러오기는 아직 없다
 - 장소 창은 `js/views/place-sheet.js`(보기·편집·저장) + `place-location.js`(검색·링크) + `place-photos.js`(사진·썸네일) + `js/sheet-swipe.js`(끌어 닫기). 있는 장소를 열면 읽기 화면이 먼저 뜨고 "편집"을 눌러야 입력 폼이 된다
 - 관리자(사이트 주인, `OWNER_UID`): 내 계정 메뉴 → "관리자 · 모든 여행"(`#/admin`, `js/views/admin.js`). 동행 목록에 들어가지 않고 모든 여행을 보고·고치고·지우고 동행을 관리한다 (규칙의 `isSiteOwner()`). 동행이 아닌 여행에서는 "관리자로 보는 중" 표시가 나에게만 보인다
 - `firestore.rules` 보안 규칙. 게시는 `npm run deploy:rules` (처음 한 번 `npx firebase login`). 문서에 새 필드를 쓰면 규칙의 필드 목록·`tests-rules/` 도 함께 고친다

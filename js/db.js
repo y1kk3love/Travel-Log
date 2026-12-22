@@ -245,6 +245,16 @@ export async function deleteTrip(tripId) {
   if (!groups.length) await save(deleteDoc(tripDoc(tripId)));
 }
 
+// 여행 내보내기용: 딸린 자료를 서버에서 모두 읽는다 (사진·첨부 파일 제외). 기기 캐시로 읽으면 빠진 것이 있어도 모르므로 오프라인이면 실패한다
+export async function readTripData(tripId) {
+  const names = ['days', 'places', 'checklist', 'reservations', 'expenses'];
+  const snaps = await Promise.all(names.map((name) => getDocsFromServer(sub(tripId, name))));
+  const data = Object.fromEntries(names.map((name, i) => [name, docsOf(snaps[i])]));
+  data.days.sort(byOrder);
+  data.places.sort(byOrder);
+  return data;
+}
+
 // 오프라인이면 서버 카운트가 실패하므로 캐시된 문서를 세어 대신 채운다
 async function tripStatsFromCache(tripId) {
   const [days, places, checklist, reservations] = await Promise.all(

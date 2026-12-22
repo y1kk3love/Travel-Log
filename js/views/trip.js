@@ -16,6 +16,7 @@ import { canEditTripInfo, canManageTrip, isAdminViewing } from '../lib/members.j
 import { openActionMenu } from './action-menu.js';
 import { avatar } from './avatar.js';
 import { restyle } from '../motion.js';
+import { exportTrip } from '../trip-file.js';
 import { morphArrive } from '../morph.js';
 
 const TAB_VIEWS = { planner, checklist, reservations, expenses };
@@ -112,6 +113,15 @@ async function confirmDeleteTrip(trip) {
   }
 }
 
+// 일정·체크리스트·예약·지출을 파일 하나로 (사진·첨부 파일은 빠진다)
+async function saveTripFile(trip) {
+  try { if (await exportTrip(trip) === 'downloaded') toast('여행을 파일로 저장했어요. 사진과 첨부 파일은 들어 있지 않아요', { ms: 5000 }); }
+  catch (err) {
+    console.error(err);
+    toast(err?.code === 'unavailable' ? '인터넷에 연결된 뒤 다시 내보내 주세요' : '내보내지 못했어요', { kind: 'error' });
+  }
+}
+
 // 제목 줄(오른쪽 끝 "더 보기"), 날짜·D-day·동행 얼굴 줄, 그 아래 탭. 관리 기능은 "더 보기" 메뉴로 모아 내용이 먼저 보이게.
 function drawHeader(header, tabsBar, trip, tab) {
   const user = auth.currentUser;
@@ -125,6 +135,7 @@ function drawHeader(header, tabsBar, trip, tab) {
         { icon: 'users', label: `동행 ${members.length}명`, onClick: () => openMembersDialog(trip) },
         canEdit && { icon: 'image', label: '대표 사진', onClick: () => openCoverDialog(trip) },
         canEdit && { icon: 'calendar', label: '여행 정보 수정', onClick: () => openTripEditDialog(trip) },
+        { icon: 'download', label: '파일로 내보내기', onClick: () => saveTripFile(trip) },
         canManageTrip(trip, user, isSiteOwner(user)) && { icon: 'trash', label: '여행 삭제', danger: true, onClick: () => confirmDeleteTrip(trip) },
       ],
     }),

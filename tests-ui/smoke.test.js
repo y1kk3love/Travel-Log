@@ -36,9 +36,10 @@ after(async () => { await browser?.close(); await new Promise((r) => server.clos
 
 // 폰 크기 화면을 연다. 밖으로 나가는 요청(글꼴·지도·날씨)은 막는다
 // now: 오늘을 고정한다 (여행 중인지에 따라 달라지는 시작값을 확인할 때)
-async function open(hash, { width = 390, height = 844, now = null } = {}) {
+async function open(hash, { width = 390, height = 844, now = null, userAgent = undefined } = {}) {
   problems.length = 0;
-  const page = await browser.newPage({ viewport: { width, height } });
+  const page = await browser.newPage({ viewport: { width, height }, userAgent });
+  page.setDefaultTimeout(process.env.CI ? 30000 : 10000); // 없는 것을 기다리다 실패할 때 오래 걸리지 않게
   await page.route((url) => url.hostname !== '127.0.0.1', (route) => route.abort());
   page.on('pageerror', (err) => problems.push(String(err)));
   if (now) await page.clock.setFixedTime(new Date(now));
@@ -667,4 +668,17 @@ test('탑승권: 가운데 비행기가 아래 비행 시간 글자를 가리지
     noProblems();
     await page.close();
   }
+});
+
+test('여행 내보내기: 여행 메뉴에서 일정·체크리스트·예약·지출이 담긴 파일을 받는다', async () => {
+  const page = await open('#/trip/T1');
+  await page.getByRole('button', { name: '여행 메뉴' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '파일로 내보내기' }).click()]);
+  assert.equal(download.suggestedFilename(), '여행로그_대환장친구들_2027-02-13.json');
+  const data = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+  assert.equal(data.format, 'travel-log-trip');
+  assert.equal(data.trip.title, '대환장친구들');
+  assert.ok(data.places.some((p) => p.name === '오사카성') && data.expenses.length && data.reservations.length && data.checklist.length && data.days.length === 4);
+  noProblems();
+  await page.close();
 });

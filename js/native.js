@@ -92,6 +92,15 @@ export async function shareText({ title = '', text }) {
   catch (err) { console.warn('shareText', err); return false; }
 }
 
+// 글을 파일로 만들어 안드로이드 공유 창(드라이브·카카오톡·파일에 저장…)으로 보낸다. 웹뷰는 파일 내려받기가 안 된다.
+// 앱이 처리했으면 true, 웹·예전 앱이면 false
+export async function shareFile({ name, text }) {
+  const si = plugin('ShareIntent');
+  if (!si) return false;
+  try { await si.shareFile({ name, text }); return true; }
+  catch (err) { console.warn('shareFile', err); return false; }
+}
+
 // 안드로이드 뒤로가기. 리스너를 달면 웹뷰 기본 동작이 꺼지므로 cb 가 직접 처리한다 ({ canGoBack })
 export function onBackButton(cb) {
   const app = plugin('App');

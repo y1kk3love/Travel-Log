@@ -109,3 +109,12 @@ test('지도의 "내 위치": 위치 권한을 선언한다 (없으면 Capacitor
 test('가벼운 진동(체크·순서 옮기기·삭제)을 쓰도록 VIBRATE 권한 (일반 권한이라 설치 때 자동 허용)', () => {
   assert.match(read('android/app/src/main/AndroidManifest.xml'), /<uses-permission android:name="android\.permission\.VIBRATE"\s*\/>/);
 });
+
+test('여행 내보내기(SharePlugin.shareFile): 앱 캐시에 파일로 만들어 FileProvider 로 공유한다 (경로는 파일 이름만, 읽기 권한만)', () => {
+  const src = fs.readFileSync('android/app/src/main/java/io/github/y1kk3love/travellog/SharePlugin.java', 'utf8');
+  assert.match(src, /public void shareFile\(PluginCall call\)/);
+  assert.match(src, /new File\(call\.getString\("name", "[^"]+"\)\)\.getName\(\)/); // "../" 로 다른 곳에 쓰지 못하게
+  assert.match(src, /getPackageName\(\) \+ "\.fileprovider"/);
+  assert.match(src, /FLAG_GRANT_READ_URI_PERMISSION/);
+  assert.match(fs.readFileSync('android/app/src/main/res/xml/file_paths.xml', 'utf8'), /<cache-path name="[^"]+" path="\."/);
+});
