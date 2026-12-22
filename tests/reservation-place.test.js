@@ -46,6 +46,12 @@ test('placesFromReservation: 항공은 공항 좌표를 넣고, 여행 장소들
   const back = placesFromReservation({ type: 'flight', title: '후쿠오카 → 인천', fromAirport: '후쿠오카', toAirport: '인천', datetime: '2026-04-20T10:50', arrival: '2026-04-20T12:40' }, days2, { places: fukuoka });
   assert.equal(back[0].time, '10:50'); // 출발 공항이 여행지 → 출발 시각
   assert.equal(back[0].address, '후쿠오카 공항 (FUK)');
+  // 장소를 하나도 안 넣었을 때 먼저 적은 오는 편: 여행 마지막 날이면 떠나는 공항·출발 시각 (제주 → 김포가 김포 22:40 으로 들어가던 것)
+  const early = placesFromReservation({ type: 'flight', title: '후쿠오카 → 인천', fromAirport: '후쿠오카', toAirport: '인천', datetime: '2026-04-20T10:50', arrival: '2026-04-20T12:40' }, days2, { places: [] });
+  assert.equal(early[0].address, '후쿠오카 공항 (FUK)');
+  assert.equal(early[0].time, '10:50');
+  // 하루짜리 여행은 첫날이 곧 마지막 날이라 도착 공항
+  assert.equal(placesFromReservation({ type: 'flight', title: 'x', fromAirport: '인천', toAirport: '후쿠오카', datetime: '2026-04-17T09:30' }, days2.slice(0, 1), { places: [] })[0].address, '후쿠오카 공항 (FUK)');
   // 장소가 없으면 도착 공항, 공항을 모르면 좌표 없음
   assert.equal(placesFromReservation({ type: 'flight', title: 'x', fromAirport: '인천', toAirport: '후쿠오카', datetime: '2026-04-17T09:30' }, days2, { places: [] })[0].address, '후쿠오카 공항 (FUK)');
   assert.equal(placesFromReservation({ type: 'flight', title: 'x', fromAirport: '', toAirport: '', datetime: '2026-04-17T09:30' }, days2, { places: [] })[0].lat, undefined);

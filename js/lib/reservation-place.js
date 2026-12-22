@@ -17,8 +17,8 @@ export function placeFromReservation(r, days) {
 }
 
 // 항공 일정에 찍을 공항: 출발·도착 공항 중 여행의 다른 장소들과 가까운 쪽 (가는 편은 도착 공항, 오는 편은 출발 공항이 된다).
-// 비교할 장소가 없으면 도착 공항. 고른 공항이 도착 공항이고 도착 일시가 있으면 시각도 도착 시각으로.
-function flightAirportFields(r, places) {
+// 비교할 장소가 없으면 도착 공항, 다만 여행 마지막 날의 항공편은 돌아오는 편이므로 떠나는 공항. 고른 공항이 도착 공항이고 도착 일시가 있으면 시각도 도착 시각으로.
+function flightAirportFields(r, places, days) {
   const from = airportInfo(r.fromAirport), to = airportInfo(r.toAirport);
   if (!from && !to) return null;
   let pick = to ?? from;
@@ -26,6 +26,10 @@ function flightAirportFields(r, places) {
   if (from && to && anchors.length) {
     const near = (a) => Math.min(...anchors.map((p) => distanceKm(p, a)));
     pick = near(to) <= near(from) ? to : from;
+  } else if (from && to) {
+    const dates = (days ?? []).map((d) => d.date).sort();
+    const date = String(r.datetime ?? '').slice(0, 10);
+    if (dates.length > 1 && date === dates[dates.length - 1]) pick = from;
   }
   const arrivalTime = String(r.arrival ?? '').match(DT)?.[2] ?? null;
   return { lat: pick.lat, lng: pick.lng, address: `${pick.city} 공항 (${pick.code})`, time: pick === to && arrivalTime ? arrivalTime : null };
@@ -38,7 +42,7 @@ export function placesFromReservation(r, days, context = {}) {
   const first = placeFromReservation(r, days);
   if (r?.type === 'flight') {
     if (!first) return [];
-    const airport = flightAirportFields(r, context.places);
+    const airport = flightAirportFields(r, context.places, days);
     if (!airport) return [first];
     const { time, ...rest } = airport;
     return [{ ...first, ...rest, time: time ?? first.time }];
