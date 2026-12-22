@@ -368,15 +368,16 @@ export async function movePlaceToDay(tripId, placeId, dayId) {
   await save(updateDoc(doc(sub(tripId, 'places'), placeId), { dayId, order: nextOrder(sameDay) }));
 }
 
-// 일정의 장소·메모 여러 개를 보관함(날짜 미정)으로. 준 순서대로 보관함 맨 뒤에 붙는다 (한 배치)
-export async function movePlacesToPool(tripId, placeIds) {
+// 장소·메모 여러 개를 한 Day 로 (dayId 가 null 이면 보관함으로). 준 순서대로 맨 뒤에 붙는다 (한 배치)
+export async function movePlacesToDay(tripId, placeIds, dayId) {
   if (!placeIds.length) return;
-  const pooled = docsOf(await readDocs(query(sub(tripId, 'places'), where('dayId', '==', null))));
-  let order = nextOrder(pooled);
+  const there = docsOf(await readDocs(query(sub(tripId, 'places'), where('dayId', '==', dayId))));
+  let order = nextOrder(there);
   const batch = writeBatch(db);
-  for (const id of placeIds) batch.update(doc(sub(tripId, 'places'), id), { dayId: null, order: order++ });
+  for (const id of placeIds) batch.update(doc(sub(tripId, 'places'), id), { dayId, order: order++ });
   await save(batch.commit());
 }
+export const movePlacesToPool = (tripId, placeIds) => movePlacesToDay(tripId, placeIds, null);
 
 // 같은 위치를 여러 장소에 (같은 예약의 체크인·숙박·체크아웃은 한 호텔이다). 위치 필드만 고친다
 export async function setPlacesLocation(tripId, placeIds, { lat, lng, address = null, placeId = null }) {

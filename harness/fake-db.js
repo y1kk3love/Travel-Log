@@ -56,6 +56,17 @@ const col = (tripId, name) => ((sub[tripId] ??= {})[name] ??= []);
       { id: 'E2', title: '공항 리무진', amount: 60000, currency: 'KRW', category: 'transport', date: '2027-02-13', paidBy: 'gone@example.com', sharedWith: [ME, 'gone@example.com'], note: '' },
     ],
   };
+  // 국내 여행 (길찾기가 네이버 지도로 열리는지, 먼 구간이 차 시간으로 나오는지)
+  sub.T9 = {
+    days: ['2027-03-20', '2027-03-21', '2027-03-22'].map((date, order) => ({ id: `J${order + 1}`, date, order })),
+    places: [
+      { id: 'JP1', dayId: 'J1', order: 0, name: '제주 공항', time: '10:00', category: 'move', memo: '', lat: 33.5104, lng: 126.4914, address: '제주 공항 (CJU)', stayMinutes: 60, photos: [] },
+      { id: 'JP2', dayId: 'J1', order: 1, name: '협재해수욕장', time: null, category: 'sight', memo: '', lat: 33.394, lng: 126.2396, address: '제주시 한림읍', stayMinutes: 60, photos: [] },
+      { id: 'JP3', dayId: 'J1', order: 2, name: '금능해수욕장', time: null, category: 'sight', memo: '', lat: 33.39, lng: 126.235, address: '제주시 한림읍', stayMinutes: null, photos: [] },
+      { id: 'JP4', dayId: null, order: 0, name: '동문시장', time: null, category: 'food', memo: '', lat: 33.5117, lng: 126.526, address: '제주시 이도일동', stayMinutes: null, photos: [] },
+    ],
+    reservations: [], checklist: [], expenses: [],
+  };
   sub.T6 = { days: Array.from({ length: 10 }, (_, order) => ({ id: `E${order + 1}`, date: `2027-05-${String(order + 1).padStart(2, '0')}`, order })), places: [], reservations: [], checklist: [], expenses: [] };
 }
 
@@ -98,7 +109,8 @@ export async function addPlace(tripId, data) { const list = col(tripId, 'places'
 export async function updatePlace(tripId, placeId, data) { const p = col(tripId, 'places').find((x) => x.id === placeId); if (p) Object.assign(p, data); emit(key(tripId, 'places')); return 'saved'; }
 export async function deletePlace(tripId, placeId) { const list = col(tripId, 'places'); const i = list.findIndex((x) => x.id === placeId); if (i >= 0) list.splice(i, 1); emit(key(tripId, 'places')); return 'saved'; }
 export async function movePlaceToDay(tripId, placeId, dayId) { return updatePlace(tripId, placeId, { dayId, order: nextOrder(col(tripId, 'places').filter((x) => x.dayId === dayId && x.id !== placeId)) }); } // 진짜처럼 그 날 맨 뒤로
-export async function movePlacesToPool(tripId, placeIds) { const list = col(tripId, 'places'); let order = nextOrder(list.filter((x) => x.dayId == null)); for (const pid of placeIds) { const p = list.find((x) => x.id === pid); if (p) { p.dayId = null; p.order = order++; } } emit(key(tripId, 'places')); return 'saved'; }
+export async function movePlacesToDay(tripId, placeIds, dayId) { const list = col(tripId, 'places'); let order = nextOrder(list.filter((x) => x.dayId === dayId)); for (const pid of placeIds) { const p = list.find((x) => x.id === pid); if (p) { p.dayId = dayId; p.order = order++; } } emit(key(tripId, 'places')); return 'saved'; }
+export const movePlacesToPool = (tripId, placeIds) => movePlacesToDay(tripId, placeIds, null);
 export async function readTripData(tripId) { return Object.fromEntries(['days', 'places', 'checklist', 'reservations', 'expenses'].map((name) => [name, clone(col(tripId, name))])); }
 export async function setPlacesLocation(tripId, placeIds, { lat, lng, address = null, placeId = null }) { for (const pid of placeIds) { const p = col(tripId, 'places').find((x) => x.id === pid); if (p) Object.assign(p, { lat, lng, address, placeId }); } emit(key(tripId, 'places')); return 'saved'; }
 // 사진: 색칠한 가짜 그림 (썸네일은 작게, 원본은 눌렀을 때만 만든다)

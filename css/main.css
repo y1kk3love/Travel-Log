@@ -220,7 +220,7 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .tl-item { display: flex; gap: 12px; padding: 12px 12px 12px 10px; align-items: flex-start; border-radius: var(--radius-lg); background: var(--sf); transition: transform .2s var(--ease-out), background .2s; }
 .tl-item:active { transform: scale(.985); }
 .tl-item.active { background: var(--accent-soft); }
-/* 끄는 항목은 손가락을 따라 떠오른다 (자리는 planner.js 가 transform 으로) */
+/* 끄는 항목은 손가락을 따라 떠오른다 (자리는 planner-drag.js 가 transform 으로) */
 .tl-item.dragging { position: relative; z-index: 5; box-shadow: var(--shadow-float); }
 .tl-item.drop-before { box-shadow: 0 -2px 0 var(--accent); }
 .tl-item.drop-after { box-shadow: 0 2px 0 var(--accent); }
@@ -276,7 +276,13 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .tl-select { flex-shrink: 0; width: 22px; height: 22px; margin: 8px 4px 0; accent-color: var(--accent); cursor: pointer; }
 .pool-item .tl-body { flex-grow: 1; min-width: 0; text-align: left; background: transparent; border: 0; padding: 6px 0; cursor: pointer; }
 .pool-move { width: auto; max-width: 150px; height: 34px; font-size: var(--fs-xs); flex-shrink: 0; }
-.pool-add { margin-top: 10px; width: 100%; }
+.pool-actions { display: flex; gap: 8px; margin-top: 10px; }
+.pool-actions .btn { flex: 1; }
+/* 보관함에서 고르는 중: 목록이 길어도 "Day에 넣기"가 화면 아래에 붙어 따라온다 */
+.pool .select-bar { position: sticky; bottom: 12px; z-index: 5; margin: 10px 0 0; background: var(--sf); box-shadow: var(--shadow-float); }
+.pool .select-bar .pool-move { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.pool .select-bar .pool-move:disabled { opacity: .5; }
+.pool-select { margin: 0 4px; }
 /* 곳이 많을 때: 분류 칩으로 걸러 보고(한 줄, 넘치면 옆으로 민다), 지역별로 묶는다 */
 .pool-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 2px -16px 6px; padding: 4px 16px; }
 .pool-filter::-webkit-scrollbar { display: none; }
@@ -361,7 +367,8 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---- 내 위치 ---- */
-.map-locate svg { width: 16px; height: 16px; }
+.map-locate svg, .map-fold svg { width: 16px; height: 16px; }
+.planner-map .map-fold { display: none; position: absolute; right: 12px; bottom: 24px; z-index: 10; } /* 폰에서만 (아래 반응형). 구글 저작권 글자 위 */
 .map-locate.active { color: var(--success-text); }
 
 /* ---- 체크리스트 ---- */
@@ -520,6 +527,11 @@ html[data-nav="same"]::view-transition-new(root) { animation-name: vt-fade-in; a
   .tab { padding: 8px 0; }
   .planner { flex-direction: column; height: auto; min-height: 0; }
   .planner-map { height: 230px; flex-grow: 0; order: -1; margin: 0 16px 4px; }
+  /* 지도 접기: 한 줄짜리 버튼만 남겨 일정이 위에서 시작하게 */
+  .planner-map .map-fold { display: inline-flex; }
+  .planner-map.folded { height: 40px; background: transparent; }
+  .planner-map.folded .map-box, .planner-map.folded .map-controls { display: none; }
+  .planner-map.folded .map-fold { position: static; width: 100%; height: 100%; background: var(--sf); box-shadow: none; }
   .planner-panel { width: 100%; overflow: visible; padding: 0 16px 96px; }
   .day-tabs { top: 111px; /* 상단 바 56 + 여행 탭 55.5 */ margin: 0 -16px; padding: 10px 16px; background: var(--bar-bg-strong); backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px); }
   .sheet-overlay { align-items: flex-end; }

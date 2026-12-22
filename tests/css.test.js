@@ -81,7 +81,7 @@ test('다듬기: 색 그림자·색에서 색으로 가는 그라데이션이 �
 test('더하기 버튼은 화면마다 같은 연파랑(틴트) 하나', () => {
   assert.match(css, /\.btn-tint \{ background: var\(--accent-soft\); color: var\(--accent-text\); \}/);
   assert.ok(!css.includes('btn-dashed'), '옛 이름 btn-dashed 가 남아 있음');
-  const views = ['planner', 'reservations', 'expenses', 'checklist'].map((v) => fs.readFileSync(new URL(`../js/views/${v}.js`, import.meta.url), 'utf8'));
+  const views = ['planner-day', 'reservations', 'expenses', 'checklist'].map((v) => fs.readFileSync(new URL(`../js/views/${v}.js`, import.meta.url), 'utf8'));
   assert.ok(views[0].includes("class: 'btn btn-tint'"), '일정의 장소·메모 추가');
   for (const src of views.slice(1)) assert.ok(src.includes('tabHead('), '탭 화면은 ui.js tabHead (건수와 틴트 추가 버튼 한 줄)');
 });

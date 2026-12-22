@@ -2,7 +2,7 @@ import { el, toast, confirmDialog, icon, overlays, CATEGORY_LABELS, CATEGORY_ORD
 import { addPlace, updatePlace, deletePlace, movePlaceToDay, setPlacesLocation } from '../db.js';
 import { sameLocation } from '../lib/reservation-links.js';
 import { extractLinks, shortLabel } from '../lib/text.js';
-import { googleMapsPlaceUrl, googleMapsDirectionsUrl } from '../lib/coords.js';
+import { googleMapsPlaceUrl } from '../lib/coords.js';
 import { changedFields, hasChanges } from '../lib/changes.js';
 import { formatShort } from '../lib/dates.js';
 import { sheetBackdrop, restyle } from '../motion.js';
@@ -11,6 +11,7 @@ import { enableSwipeClose } from '../sheet-swipe.js';
 import { createLocationField } from './place-location.js';
 import { createPhotoSection } from './place-photos.js';
 import { createQuickTimes } from './date-field.js';
+import { directionsLink } from './directions-link.js';
 
 // 장소 창. 있는 장소를 열면 먼저 "보기"(메모·사진·길찾기)가 뜨고, "편집"을 눌러야 입력 폼으로 바뀐다
 // (여행 중에는 고치려는 게 아니라 읽으려고 연다). 새 장소·메모는 바로 입력 폼.
@@ -78,7 +79,7 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
         el('span', { class: 'muted', text: where })),
       !noteMode && place.address ? el('p', { class: 'muted place-view-address', text: place.address }) : null,
       hasCoords ? el('div', { class: 'place-view-actions' },
-        el('a', { class: 'btn btn-tint', target: '_blank', rel: 'noopener', href: googleMapsDirectionsUrl({ to: { lat: place.lat, lng: place.lng, placeId: place.placeId } }) }, icon('navigation'), '여기로 길찾기'),
+        directionsLink({ class: 'btn btn-tint', to: place }, icon('navigation'), '여기로 길찾기'),
         el('a', { class: 'btn btn-tint', target: '_blank', rel: 'noopener', href: googleMapsPlaceUrl({ placeId: place.placeId, name: place.name, lat: place.lat, lng: place.lng }) }, icon('map'), 'Google 지도')) : null,
       place.memo
         ? el('div', { class: 'place-view-memo' }, el('p', { class: 'pre-wrap' }, linkedText(place.memo))) // 링크는 글 안에서 바로 눌린다

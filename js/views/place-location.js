@@ -5,10 +5,11 @@ import { searchPlaces, debounce } from '../geocode.js';
 import { isSearchable, createQueryCache, pickSearchSource } from '../lib/place-search.js';
 import { createPlaceSearch } from '../places.js';
 import { notifyQuota, isQuotaHit } from '../quota.js';
-import { parseCoordsInput, parseShareText, googleMapsSearchUrl, googleMapsPlaceUrl, googleMapsDirectionsUrl, parseMapsLink, linkPlaceName } from '../lib/coords.js';
+import { parseCoordsInput, parseShareText, googleMapsSearchUrl, googleMapsPlaceUrl, parseMapsLink, linkPlaceName } from '../lib/coords.js';
 import { resolveMapsLink } from '../native.js';
 import { resolveShortLink, relayResolver } from '../lib/short-link.js';
 import { MAPS_LINK_RELAY } from '../firebase-config.js';
+import { directionsLink, pointDirections } from './directions-link.js';
 
 // draft: { lat, lng, address, placeId } (여기서 고친다). name: 이름 입력칸 (비어 있으면 고른 장소 이름을 채운다)
 // near: 검색 결과를 우선 보여줄 기준 좌표. 반환: { field, search, draw, applyShared }
@@ -21,9 +22,9 @@ export function createLocationField({ draft, name, near = null, onDirty }) {
   function draw() {
     location.textContent = draft.lat != null ? `위치 설정됨 · ${draft.address ?? `${draft.lat.toFixed(4)}, ${draft.lng.toFixed(4)}`}` : '위치 없음 · 검색해서 고르면 지도에 표시돼요';
     googleBtn.replaceChildren(icon('map'), draft.placeId || draft.lat != null ? 'Google 지도에서 보기' : 'Google 지도에서 찾기');
-    // 위치가 있으면 현재 위치에서 이 장소까지 길찾기 (Google 지도 앱이 열린다)
+    // 위치가 있으면 현재 위치에서 이 장소까지 길찾기
     directionsBtn.hidden = draft.lat == null;
-    if (draft.lat != null) directionsBtn.href = googleMapsDirectionsUrl({ to: { lat: draft.lat, lng: draft.lng, placeId: draft.placeId } });
+    if (draft.lat != null) pointDirections(directionsBtn, { to: { name: name.value, lat: draft.lat, lng: draft.lng, placeId: draft.placeId } });
   }
   const setLocation = ({ lat, lng, address, placeId = null }) => {
     draft.lat = lat; draft.lng = lng; draft.address = address; draft.placeId = placeId;
@@ -204,7 +205,7 @@ export function createLocationField({ draft, name, near = null, onDirty }) {
         : googleMapsSearchUrl(search.value.trim() || q);
     },
   }, icon('map'), 'Google 지도에서 찾기');
-  const directionsBtn = el('a', { class: 'btn btn-sm', target: '_blank', rel: 'noopener', href: '#', hidden: true, title: '현재 위치에서 여기까지' }, '여기로 길찾기');
+  const directionsBtn = directionsLink({ class: 'btn btn-sm', hidden: true, title: '현재 위치에서 여기까지' }, '여기로 길찾기');
   const hint = el('p', { class: 'muted ps-hint', text: 'Google 지도 앱에서 "공유"로 복사한 내용을 붙여넣으면 그 이름으로 검색해요. 주소창의 긴 링크나 "위도, 경도"는 바로 핀이 찍혀요.' });
 
   const field = el('div', { class: 'field' },

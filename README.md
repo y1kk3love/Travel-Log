@@ -5,7 +5,7 @@
 - 사이트: https://y1kk3love.github.io/Travel-Log/
 - 데이터: Firebase 프로젝트 `travel-log-d6cc9` (Firestore + Google 로그인, 무료 Spark). 로그인은 사이트 주인과 초대 목록(`allowedUsers`)의 계정만. 구조는 `docs/data-model.md`
 - 지도: Google Maps Platform, 별도 Cloud 프로젝트 `travel-log-maps` (Firebase 와 분리해 Firebase 는 무료 요금제 유지)
-  - Maps JavaScript(지도), Places API New(검색 자동완성), Geocoding(고른 장소의 위치·주소를 장소 ID 로, 지도 라이브러리의 Geocoder). 장소 상세(Places Details)는 쓰지 않는다. 도보 경로(Routes API)는 쓰지 않는다: 지도는 장소 사이를 점선 직선으로 잇고, 실제 길은 일정의 "길찾기"(구글 지도 앱·웹으로 연결, 요금 없음)로 본다. 옛 앱이 부르지 않게 콘솔에서 Routes API 는 사용 중지
+  - Maps JavaScript(지도), Places API New(검색 자동완성), Geocoding(고른 장소의 위치·주소를 장소 ID 로, 지도 라이브러리의 Geocoder). 장소 상세(Places Details)는 쓰지 않는다. 도보 경로(Routes API)는 쓰지 않는다: 지도는 장소 사이를 점선 직선으로 잇고, 실제 길은 일정의 "길찾기"(국내는 네이버 지도, 해외는 구글 지도로 연결, 요금 없음)로 본다. 옛 앱이 부르지 않게 콘솔에서 Routes API 는 사용 중지
   - 키는 사이트 주소로 제한. 콘솔 할당량에 하루 한도를 걸어 둠: 지도 로드·자동완성·Geocoding(v3) 각 320 (월 무료 10,000건 아래. Geocoding 은 요금 등급이 하나라 키가 악용돼도 이 안), 앱이 쓰지 않는 메서드(장소 상세·텍스트 검색·주변 검색·사진·경로 행렬·Geocoding v4 등)는 0. 키의 API 제한은 Maps JavaScript·Places API (New)·Geocoding 셋. 한도를 넘으면 그 기능만 멈추고 검색은 OpenStreetMap(Nominatim)으로 대체됨. Nominatim 은 입력 중 검색을 금지해서 엔터나 버튼을 눌러야 찾는다
   - 예산 알림 월 ₩1,000 (메일)
 - 사진·예약 서류: 앱에서 올리면 줄여서 Firestore 문서에 직접 저장 (Storage 는 카드 등록이 필요해 안 씀). 사진은 원본(긴 변 1280px)과 작은 썸네일(240px)을 함께 저장하고, 장소 창은 썸네일만 받는다 (원본은 눌러 크게 볼 때만). `photos/` 폴더는 예전 방식의 흔적으로 지금은 쓰지 않는다
@@ -68,6 +68,8 @@ main 에 올리면 GitHub Actions(`.github/workflows/test.yml`)가 코드 검사
 - `js/app.js` 로그인 분기 → `js/router.js` 해시 라우팅 → `js/views/*`
 - `js/db.js` Firestore 접근 전부
 - `js/lib/*` 순수 계산 (테스트 대상)
+- 일정 화면은 `js/views/planner.js`(상태·구독·Day 탭)가 부분들을 잇는다: `planner-day.js`(하루 일정) `planner-pool.js`(보관함) `planner-map.js`(지도·접기) `planner-drag.js`(끌기) `planner-select.js`(골라서 옮기기) `planner-today.js`(오늘 배너)
+- 길찾기: 국내는 네이버 지도, 해외는 구글 지도 (`js/lib/directions.js`). 3km 이하는 도보, 넘으면 자동차. 폰은 네이버 지도 앱, PC 는 `map.naver.com` 길찾기 화면으로 연다. **PC 주소는 네이버가 공개한 형식이 아니라서** 바뀌면 이 파일만 고친다
 - 여행 내보내기: 여행 화면 ··· → "파일로 내보내기" (`js/trip-file.js`, 형식은 `js/lib/trip-export.js`). 일정·체크리스트·예약·지출을 JSON 하나로 만든다. 사진·첨부 파일은 빠지고, 다시 불러오기는 아직 없다
 - 장소 창은 `js/views/place-sheet.js`(보기·편집·저장) + `place-location.js`(검색·링크) + `place-photos.js`(사진·썸네일) + `js/sheet-swipe.js`(끌어 닫기). 있는 장소를 열면 읽기 화면이 먼저 뜨고 "편집"을 눌러야 입력 폼이 된다
 - 관리자(사이트 주인, `OWNER_UID`): 내 계정 메뉴 → "관리자 · 모든 여행"(`#/admin`, `js/views/admin.js`). 동행 목록에 들어가지 않고 모든 여행을 보고·고치고·지우고 동행을 관리한다 (규칙의 `isSiteOwner()`). 동행이 아닌 여행에서는 "관리자로 보는 중" 표시가 나에게만 보인다

@@ -670,6 +670,104 @@ test('탑승권: 가운데 비행기가 아래 비행 시간 글자를 가리지
   }
 });
 
+// ---- 길찾기: 국내는 네이버 지도, 해외는 Google 지도 (lib/directions.js) ----
+const PHONE = {
+  android: 'Mozilla/5.0 (Linux; Android 15; SM-S928N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+};
+const linkOf = (locator) => locator.evaluate((a) => ({ href: a.getAttribute('href'), target: a.getAttribute('target') }));
+
+test('길찾기: 국내 여행은 PC 에서 네이버 지도 웹, 안드로이드에서 네이버 지도 앱으로. 해외는 Google 지도 그대로', async () => {
+  const pc = await open('#/trip/T9', { width: 1280, height: 800 });
+  const legs = pc.locator('.tl-leg');
+  await legs.first().waitFor();
+  assert.match(await legs.nth(0).textContent(), /차로 약 \d+분 · 26\.\dkm/);
+  assert.match(await legs.nth(1).textContent(), /도보 \d+분/);
+  const far = await linkOf(legs.nth(0).locator('a'));
+  assert.match(far.href, /^https:\/\/map\.naver\.com\/p\/directions\/[\d.]+,[\d.]+,.+\/-\/car$/);
+  assert.equal(far.target, '_blank');
+  assert.match((await linkOf(legs.nth(1).locator('a'))).href, /\/-\/walk$/);
+  assert.match(await pc.locator('.tl-item[data-id="JP2"] .tl-est').textContent(), /도착 ~11:5\d/); // 10:00 + 60분 + 차 (걸어서면 오후 4시가 넘는다)
+  noProblems();
+  await pc.close();
+
+  const phone = await open('#/trip/T9', { userAgent: PHONE.android });
+  await phone.locator('.tl-item[data-id="JP2"] .tl-open').click();
+  const here = await linkOf(phone.locator('.place-view-actions a').first());
+  assert.match(here.href, /^intent:\/\/route\/car\?dlat=33\.394&dlng=126\.2396&dname=.+package=com\.nhn\.android\.nmap;end$/);
+  assert.equal(here.target, null);
+  noProblems();
+  await phone.close();
+
+  const osaka = await open('#/trip/T1', { userAgent: PHONE.android });
+  const leg = osaka.locator('.tl-leg a').first();
+  await leg.waitFor();
+  assert.match((await linkOf(leg)).href, /^https:\/\/www\.google\.com\/maps\/dir\//);
+  noProblems();
+  await osaka.close();
+});
+
+test('길찾기: 아이폰에서 네이버 지도가 열리지 않으면 설치 안내를 띄운다', async () => {
+  const page = await open('#/trip/T9', { userAgent: PHONE.iphone });
+  const leg = page.locator('.tl-leg a').first();
+  await leg.waitFor();
+  assert.match((await linkOf(leg)).href, /^nmap:\/\/route\/car\?/);
+  await leg.click();
+  const toast = page.locator('#toast-root .toast', { hasText: '네이버 지도가 열리지 않았나요?' });
+  await toast.waitFor();
+  assert.equal(await toast.getByRole('button', { name: '설치하기' }).count(), 1);
+  noProblems();
+  await page.close();
+});
+
+test('보관함 → 일정: 여러 곳을 골라 한 번에 Day 에 넣고, 되돌릴 수 있다', async () => {
+  const page = await open('#/trip/T1');
+  await page.locator('.pool').getByRole('button', { name: '여러 곳 고르기' }).click();
+  const bar = page.locator('.pool .select-bar');
+  assert.equal(await bar.locator('select').isDisabled(), true, '고르기 전에는 넣을 수 없다');
+  await page.locator('.pool-item[data-id="P7"] .pool-select').check();
+  await page.locator('.pool .chip', { hasText: '카페' }).click(); // 분류를 바꿔도 고른 것은 남는다
+  await page.locator('.pool-item[data-id="P11"] .tl-body').click(); // 줄을 눌러도 골라진다
+  assert.match(await bar.textContent(), /2곳 고름/);
+  await bar.locator('select').selectOption('D2');
+  await page.locator('#toast-root .toast', { hasText: '2곳을 Day 2에 넣었어요' }).waitFor();
+  assert.equal(await page.locator('.pool .select-bar').count(), 0, '넣고 나면 고르기가 끝난다');
+  await page.locator('.day-tab').nth(1).click();
+  await page.locator('.timeline .tl-item[data-id="P11"]').waitFor();
+  assert.deepEqual(await texts(page, '.timeline .tl-item .tl-name'), ['후시미 이나리 신사', '기요미즈데라', '이노다 커피 본점']);
+  await page.getByRole('button', { name: '되돌리기' }).click();
+  await page.locator('.pool-item[data-id="P7"]').waitFor();
+  assert.deepEqual(await texts(page, '.timeline .tl-item .tl-name'), ['후시미 이나리 신사']);
+  noProblems();
+  await page.close();
+});
+
+test('폰: 지도를 접으면 일정이 위로 올라오고, 다시 열어도 접힌 채다. 넓은 화면에서는 접지 않는다', async () => {
+  const page = await open('#/trip/T1', { width: 375, height: 812 });
+  const first = page.locator('.timeline .tl-item').first();
+  // 처음 열 때 항목이 떠오르는 움직임(약 0.4초)이 끝난 자리를 잰다
+  const settledY = async () => { await first.waitFor(); await page.waitForTimeout(700); return (await first.boundingBox()).y; };
+  const before = await settledY();
+  await page.getByRole('button', { name: '지도 접기' }).click();
+  const after = (await first.boundingBox()).y;
+  assert.ok(before - after > 170, `접기 전 ${before} → 접은 뒤 ${after}`);
+  assert.ok(after < 380, `첫 일정이 화면 위쪽 절반에서 시작한다 (${after})`);
+  assert.equal(await page.locator('.map-box').isVisible(), false);
+  await page.reload();
+  const reopened = await settledY();
+  const button = page.getByRole('button', { name: '지도 펼치기' });
+  assert.equal(await button.getAttribute('aria-expanded'), 'false');
+  assert.ok(Math.abs(reopened - after) < 2, `다시 연 뒤 ${reopened}, 접은 뒤 ${after}`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('.map-box').waitFor(); // 넓은 화면은 접어 두었어도 지도가 보인다
+  assert.equal(await button.isVisible(), false);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await button.click();
+  await page.locator('.map-box').waitFor();
+  noProblems();
+  await page.close();
+});
+
 test('여행 내보내기: 여행 메뉴에서 일정·체크리스트·예약·지출이 담긴 파일을 받는다', async () => {
   const page = await open('#/trip/T1');
   await page.getByRole('button', { name: '여행 메뉴' }).click();
