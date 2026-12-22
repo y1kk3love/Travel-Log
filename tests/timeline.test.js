@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { estimateTimes, addMinutes, pickNext } from '../js/lib/timeline.js';
+import { estimateTimes, addMinutes, pickNext, numbered, isNote } from '../js/lib/timeline.js';
+
+test('numbered: 메모는 번호를 차지하지 않는다', () => {
+  const list = [{ id: 'a' }, { id: 'n', category: 'note' }, { id: 'b' }];
+  assert.deepEqual(numbered(list).map((p) => p.label), ['1', null, '2']);
+  assert.deepEqual(list.map(isNote), [false, true, false]);
+});
 
 test('addMinutes: HH:MM에 분을 더한다 (자정 넘김 유지)', () => {
   assert.equal(addMinutes('09:30', 45), '10:15');
@@ -18,6 +24,14 @@ test('estimateTimes: 시간이 없는 장소는 이전 장소 시간 + 머무는
     { id: 'b', time: '10:14', estimated: true },
     { id: 'c', time: '10:44', estimated: true },
   ]);
+});
+
+test('estimateTimes: 먼 곳은 걷는 시간이 아니라 차로 가는 시간으로 추정한다 (제주에서 16.7km 를 3시간 43분으로 잡던 것)', () => {
+  const places = [
+    { id: 'a', time: '10:00', stayMinutes: 60, lat: 33.30, lng: 126.29 },
+    { id: 'b', time: null, stayMinutes: null, lat: 33.45, lng: 126.30 },
+  ];
+  assert.equal(estimateTimes(places)[1].time, '11:36');
 });
 
 test('estimateTimes: 좌표가 없으면 이동 시간 0으로, 머무는 시간이 없으면 0으로 본다', () => {

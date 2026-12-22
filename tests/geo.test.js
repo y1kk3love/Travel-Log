@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasCoords, distanceKm, walkMinutes, legLabel, groupOverlapping, splitLegs, locateErrorMessage } from '../js/lib/geo.js';
+import { hasCoords, distanceKm, walkMinutes, driveMinutes, travelBetween, legLabel, groupOverlapping, splitLegs, locateErrorMessage } from '../js/lib/geo.js';
 
 test('locateErrorMessage: 권한이 꺼져 있으면 앱은 폰 설정, 웹은 브라우저 설정으로 안내', () => {
   const denied = { code: 1 };
@@ -30,9 +30,29 @@ test('walkMinutes: 4.5km/h 기준 올림, 최소 1분', () => {
   assert.equal(walkMinutes(0), 1);
 });
 
-test('legLabel: 3km 이하는 도보, 초과는 거리만, 좌표 없으면 null', () => {
+test('driveMinutes: 짧은 길은 시속 40km + 타고 내리는 10분, 30km 를 넘는 몫은 시속 80km', () => {
+  assert.equal(driveMinutes(10), 25);
+  assert.equal(driveMinutes(30), 55);
+  assert.equal(driveMinutes(110), 115);
+});
+
+test('travelBetween: 3km 까지는 걷고 넘으면 차로. 같은 자리(10m 안)나 위치를 모르면 0분', () => {
+  const a = { lat: 35, lng: 135 };
+  assert.deepEqual(travelBetween(a, { lat: 35.009, lng: 135 }), { mode: 'walk', minutes: 14 });
+  assert.deepEqual(travelBetween(a, { lat: 35.05, lng: 135 }), { mode: 'car', minutes: 19 });
+  assert.deepEqual(travelBetween(a, { lat: 35.00005, lng: 135 }), { mode: null, minutes: 0 });
+  assert.deepEqual(travelBetween(a, { lat: null, lng: null }), { mode: null, minutes: 0 });
+  assert.deepEqual(travelBetween(null, a), { mode: null, minutes: 0 });
+  // 김포 → 제주처럼 비행기로 갈 거리는 차로 몇 시간이라고 하지 않는다 (서울 → 부산은 차로)
+  assert.deepEqual(travelBetween({ lat: 37.5587, lng: 126.7945 }, { lat: 33.5104, lng: 126.4914 }), { mode: null, minutes: 0 });
+  assert.equal(travelBetween({ lat: 37.5547, lng: 126.9707 }, { lat: 35.1151, lng: 129.0414 }).mode, 'car');
+});
+
+test('legLabel: 3km 이하는 도보, 넘으면 차로 걸리는 어림 시간, 좌표 없으면 null', () => {
   assert.equal(legLabel({ lat: 35, lng: 135 }, { lat: 35.009, lng: 135 }), '도보 14분 · 1.0km');
-  assert.equal(legLabel({ lat: 35, lng: 135 }, { lat: 35.05, lng: 135 }), '거리 5.6km');
+  assert.equal(legLabel({ lat: 35, lng: 135 }, { lat: 35.05, lng: 135 }), '차로 약 19분 · 5.6km');
+  assert.equal(legLabel({ lat: 35, lng: 135 }, { lat: 35.5, lng: 135 }), '차로 약 1시간 15분 · 55.6km');
+  assert.equal(legLabel({ lat: 37.5587, lng: 126.7945 }, { lat: 33.5104, lng: 126.4914 }), '거리 451.0km');
   assert.equal(legLabel({ lat: 35, lng: 135 }, { lat: null, lng: null }), null);
   assert.equal(legLabel({ name: '이름만' }, { lat: 35, lng: 135 }), null);
 });

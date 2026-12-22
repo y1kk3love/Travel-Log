@@ -58,3 +58,9 @@ export function formatStatus(status) {
   if (status.kind === 'during') return status.days === 0 ? 'D-Day' : '여행 중';
   return '지난 여행';
 }
+
+// 걸리는 시간(분) → "45분", "1시간", "1시간 15분"
+export function durationText(minutes) {
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return h ? (m ? `${h}시간 ${m}분` : `${h}시간`) : `${m}분`;
+}

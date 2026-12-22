@@ -1,5 +1,6 @@
 // 다음 목적지 알림 계산 (순수 함수). 오늘·내일 Day 의 시각 있는 장소마다 "출발 시각"을 만든다.
-import { estimateTimes, walkMinutesBetween } from './timeline.js';
+import { estimateTimes } from './timeline.js';
+import { travelBetween, travelText } from './geo.js';
 import { toDateStr, addDays } from './dates.js';
 
 const LEAD_MIN = 10;
@@ -38,13 +39,13 @@ export function planAlarms({ trips, placesByTrip, daysByTrip }, now = new Date()
         if (p.category === 'note') return;
         const t = times[i]?.time;
         if (!t) return; // 시각을 못 정한 장소는 출발지로도 치지 않는다 (estimateTimes 와 같은 규칙)
-        const walk = walkMinutesBetween(prev, p);
-        const at = atLocal(day.date, t) - (walk + LEAD_MIN) * 60000;
+        const travel = travelBetween(prev, p); // 3km 까지는 도보, 넘으면 차
+        const at = atLocal(day.date, t) - (travel.minutes + LEAD_MIN) * 60000;
         if (at > now.getTime()) {
           out.push({
             id: alarmId(p.id), tripId: trip.id, placeId: p.id, at,
             title: `곧 출발: ${p.name || '(이름 없음)'}`,
-            body: prev && walk > 0 ? `${t} 도착 예정 · 도보 ${walk}분` : `${t} 예정`,
+            body: travel.mode ? `${t} 도착 예정 · ${travelText(travel)}` : `${t} 예정`,
           });
         }
         prev = p;

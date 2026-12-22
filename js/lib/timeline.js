@@ -1,11 +1,10 @@
-import { hasCoords, distanceKm, walkMinutes } from './geo.js';
+import { travelBetween } from './geo.js';
 
-// 두 장소 사이 도보 분: 직선거리 추정, 같은 자리(10m 안)면 0. 좌표가 없으면 0.
-// 예전 앱이 장소에 저장한 구글 도보 경로(routeToNext)는 쓰지 않는다 (구간마다 기준이 달라지지 않게).
-export function walkMinutesBetween(from, to) {
-  if (!from || !to || !hasCoords(from) || !hasCoords(to)) return 0;
-  const km = distanceKm(from, to);
-  return km > 0.01 ? walkMinutes(km) : 0;
+export const isNote = (p) => p.category === 'note';
+// 메모 항목은 번호를 차지하지 않는다: 장소에만 1, 2, 3… 을 붙인다 (label)
+export function numbered(places) {
+  let n = 0;
+  return places.map((p) => ({ ...p, label: isNote(p) ? null : String(++n) }));
 }
 
 export function addMinutes(hhmm, minutes) {
@@ -14,18 +13,17 @@ export function addMinutes(hhmm, minutes) {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
-// 시간이 비어 있는 장소의 도착 시각을 추정한다: 이전 장소 시각 + 머무는 시간 + 도보 시간.
+// 시간이 비어 있는 장소의 도착 시각을 추정한다: 이전 장소 시각 + 머무는 시간 + 이동 시간.
 // 메모 항목(category 'note')은 건너뛰고, 앞에 시각이 있는 장소가 없으면 추정하지 않는다.
 // 반환: [{ id, time, estimated }]
-// 도보 시간은 직선거리 추정 (walkMinutesBetween).
+// 이동 시간은 직선거리 추정: 3km 까지는 도보, 넘으면 차 (geo.js travelBetween).
 export function estimateTimes(places) {
   let prev = null; // { time, stay, place }
   return places.map((p) => {
     if (p.category === 'note') return { id: p.id, time: p.time ?? null, estimated: false };
     if (p.time) { prev = { time: p.time, place: p }; return { id: p.id, time: p.time, estimated: false }; }
     if (!prev) return { id: p.id, time: null, estimated: false };
-    const walk = walkMinutesBetween(prev.place, p);
-    const time = addMinutes(prev.time, (prev.place.stayMinutes ?? 0) + walk);
+    const time = addMinutes(prev.time, (prev.place.stayMinutes ?? 0) + travelBetween(prev.place, p).minutes);
     prev = { time, place: p };
     return { id: p.id, time, estimated: true };
   });

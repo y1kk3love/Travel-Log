@@ -1,4 +1,6 @@
 // 편명 파싱과 항공사 이름 (순수 함수). 외부 API 없이 편명만으로 알 수 있는 정보만 다룬다.
+import { durationText } from './dates.js';
+
 const AIRLINES = {
   KE: '대한항공', OZ: '아시아나항공', LJ: '진에어', '7C': '제주항공', TW: '티웨이항공', ZE: '이스타항공',
   BX: '에어부산', RS: '에어서울', YP: '에어프레미아', RF: '에어로케이',
@@ -68,9 +70,7 @@ export function flightDuration(departure, arrival, zones = {}) {
   const z = bothZones(zones);
   const a = toEpoch(departure, z.from), b = toEpoch(arrival, z.to);
   if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null;
-  const min = Math.round((b - a) / 60000);
-  const h = Math.floor(min / 60), m = min % 60;
-  return h ? (m ? `${h}시간 ${m}분` : `${h}시간`) : `${m}분`;
+  return durationText(Math.round((b - a) / 60000));
 }
 
 // 예약 창 자동완성용: [{ code, label: '인천 (ICN)' }] 코드순. 같은 코드의 이름들은 하나로 묶는다 (오사카·간사이 (KIX)).

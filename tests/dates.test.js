@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDate, toDateStr, addDays, diffDays, dayList, weekdayKo, formatShort, formatRange, tripStatus, formatStatus } from '../js/lib/dates.js';
+import { parseDate, toDateStr, addDays, diffDays, dayList, weekdayKo, formatShort, formatRange, tripStatus, formatStatus, durationText } from '../js/lib/dates.js';
 
 test('parseDate/toDateStr 왕복', () => {
   assert.equal(toDateStr(parseDate('2026-10-10')), '2026-10-10');
@@ -41,6 +41,10 @@ test('tripStatus: 여행 전 / 여행 중 / 지난 여행', () => {
   assert.deepEqual(tripStatus('2026-10-10', '2026-10-14', '2026-10-10'), { kind: 'during', days: 0 });
   assert.deepEqual(tripStatus('2026-10-10', '2026-10-14', '2026-10-12'), { kind: 'during', days: 2 });
   assert.deepEqual(tripStatus('2026-10-10', '2026-10-14', '2026-10-20'), { kind: 'after', days: 6 });
+});
+
+test('durationText: 분을 읽기 좋게', () => {
+  assert.deepEqual([45, 60, 75].map(durationText), ['45분', '1시간', '1시간 15분']);
 });
 
 test('formatStatus', () => {

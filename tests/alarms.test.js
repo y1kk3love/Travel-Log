@@ -38,6 +38,15 @@ test('planAlarms: 예전 앱이 저장한 구글 도보 경로(routeToNext)는 �
   assert.equal(planAlarms({ trips: [trip], placesByTrip: { t1: many }, daysByTrip: { t1: days } }, now).length, 20);
 });
 
+test('planAlarms: 차로 가는 거리는 차 시간으로 출발을 잡고, 먼저 갈 곳의 알림이 먼저 울린다 (3시 도착 일정이 두 시간 전에 울리던 것)', () => {
+  const P = (id, order, name, time, lat, lng) => ({ id, dayId: 'd2', order, name, time, lat, lng });
+  const drive = [P('a', 0, '해수욕장', '13:30', 33.394, 126.239), P('b', 1, '숲길', '14:45', 33.306, 126.254)]; // 약 9.9km
+  const out = planAlarms({ trips: [trip], placesByTrip: { t1: drive }, daysByTrip: { t1: days } }, now);
+  assert.deepEqual(out.map((a) => a.placeId), ['a', 'b']);
+  assert.equal(out[1].at, local(2026, 9, 22, 14, 10)); // 14:45 − 차 25분 − 10분
+  assert.equal(out[1].body, '14:45 도착 예정 · 차로 약 25분');
+});
+
 test('alarmId: 같은 placeId 는 같은 양의 정수, 다른 id 는 다르다', () => {
   assert.equal(alarmId('abc'), alarmId('abc'));
   assert.notEqual(alarmId('abc'), alarmId('abd'));
