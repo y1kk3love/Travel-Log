@@ -57,6 +57,8 @@ main 에 올리면 GitHub Actions(`.github/workflows/test.yml`)가 코드 검사
 - 저장소 Settings → Pages → Source 가 "GitHub Actions" 여야 한다. "Deploy from a branch" 로 두면 검사와 상관없이 올리는 즉시 배포된다.
 - 보안 규칙은 따로 게시한다 (`npm run deploy:rules`). 새 필드·새 모음을 쓰는 변경은 **규칙을 먼저 게시하고** 웹을 올린다 (반대로 하면 그 저장이 `permission-denied` 로 막힌다).
 
+라이브러리 업데이트는 Dependabot(`.github/dependabot.yml`)이 달마다 PR 로 알려 준다. 웹의 Firebase 는 `js/firebase-sdk.js` 에서 손으로 올린다.
+
 ## 화면 확인 (로그인 없이)
 
 `http://localhost:8080/harness/` 는 `index.html` 과 같은 화면 코드를 가짜 데이터로 띄운다 (import map 이 `js/firebase.js`·`db.js`·`auth.js` 를 `harness/fake-*.js` 로 바꾼다). 화면 테스트도 이걸 쓴다. `js/db.js` 에 내보내는 함수를 더하면 `harness/fake-db.js` 에도 같은 이름을 더한다 (테스트가 알려 준다). 사이트에는 배포되지 않는다.

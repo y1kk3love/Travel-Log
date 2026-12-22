@@ -49,3 +49,10 @@ test('릴리스: 쓰기 권한을 가진 외부 액션은 커밋 SHA 로 고정�
 test('릴리스: APK 와 함께 sha256 체크섬을 올린다', () => {
   assert.match(read('.github/workflows/android-release.yml'), /travel-log-\*\.apk\.sha256/);
 });
+
+test('업데이트 알림(Dependabot): 웹 도구·안드로이드·CI 액션을 달마다 살피고, 작은 업데이트는 하나로 묶는다', () => {
+  const cfg = read('.github/dependabot.yml');
+  assert.match(cfg, /^version: 2$/m);
+  for (const [eco, dir] of [['npm', '/'], ['gradle', '/android'], ['github-actions', '/']]) assert.match(cfg, new RegExp(`package-ecosystem: "${eco}"\\n {4}directory: "${dir}"\\n {4}schedule:\\n {6}interval: "monthly"`), eco);
+  assert.equal((cfg.match(/update-types: \["minor", "patch"\]/g) ?? []).length, 3);
+});

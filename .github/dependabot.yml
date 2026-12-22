@@ -1,0 +1,35 @@
+# 라이브러리 업데이트 알림: 새 버전이 나오면 GitHub 이 달마다(1일) 업데이트 PR 을 만들고, 그 PR 에서 CI 가 전부 돈다. 합치기는 사람이 한다.
+# 작은 업데이트(minor·patch)는 종류마다 PR 하나로 묶고, 큰 업데이트(major)는 따로 온다 — Capacitor 처럼 손볼 것이 있는 것들.
+# 웹이 쓰는 Firebase 는 js/firebase-sdk.js 의 CDN 주소라 여기서 바뀌지 않는다. npm 의 firebase PR 이 오면 그 버전도 함께 볼 때다.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-small:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "chore(android)"
+    groups:
+      gradle-small:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions-small:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
