@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 } # Capacitor 8 은 Java 21 로 컴파일 (keytool 은 17 이어도 됨)
