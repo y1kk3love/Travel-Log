@@ -147,7 +147,7 @@ dialog > p + .dialog-actions .btn { flex: 1; }
 .page-head .muted { font-size: var(--fs-sm); }
 .trips-section { display: flex; flex-direction: column; gap: 12px; margin-bottom: 28px; }
 .section-title { font-size: var(--fs-xl); font-weight: 800; letter-spacing: -.4px; color: var(--ink); }
-.trips-list { display: flex; flex-direction: column; gap: 16px; }
+.trips-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } /* 넓은 화면은 두 칸 (폰은 아래 반응형에서 한 칸) */
 .trips-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .trip-feature, .trip-small { position: relative; display: flex; flex-direction: column; overflow: hidden; transition: transform .2s var(--ease-out); }
 .trip-feature:active, .trip-small:active { transform: scale(.98); }
@@ -513,6 +513,7 @@ html[data-nav="same"]::view-transition-new(root) { animation-name: vt-fade-in; a
   .topbar { padding: 0 16px; }
   .page-head { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 16px; }
   .page-head h1 { font-size: var(--fs-4xl); }
+  .trips-list { grid-template-columns: minmax(0, 1fr); }
   .trips-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
   .trip-feature-cover-wrap { height: 220px; }
   .trip-feature-body { padding: 12px 16px 16px; }

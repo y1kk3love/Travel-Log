@@ -810,6 +810,18 @@ test('장소 편집: 있는 장소는 시간·메모·분류가 스크롤 없이
   await page.close();
 });
 
+test('넓은 화면 홈: 다가오는 여행이 두 칸으로 놓여 한 화면에 들어온다', async () => {
+  const page = await open('', { width: 1280, height: 800, now: '2026-12-22T10:00:00' });
+  const cards = page.locator('.trip-feature');
+  await cards.nth(1).waitFor();
+  await page.waitForTimeout(600);
+  const [a, b] = [await cards.nth(0).boundingBox(), await cards.nth(1).boundingBox()];
+  assert.ok(Math.abs(a.y - b.y) < 2 && b.x > a.x + a.width, '두 카드가 나란하다');
+  assert.ok(b.y + b.height <= 800, `카드 아래 ${b.y + b.height}`);
+  noProblems();
+  await page.close();
+});
+
 test('여행 내보내기: 여행 메뉴에서 일정·체크리스트·예약·지출이 담긴 파일을 받는다', async () => {
   const page = await open('#/trip/T1');
   await page.getByRole('button', { name: '여행 메뉴' }).click();
