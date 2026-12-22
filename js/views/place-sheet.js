@@ -2,6 +2,7 @@ import { el, toast, confirmDialog, icon, overlays, CATEGORY_LABELS, CATEGORY_ORD
 import { addPlace, updatePlace, deletePlace, movePlaceToDay, setPlacesLocation } from '../db.js';
 import { sameLocation } from '../lib/reservation-links.js';
 import { extractLinks, shortLabel } from '../lib/text.js';
+import { findSamePlaces, samePlaceWhere } from '../lib/duplicates.js';
 import { googleMapsPlaceUrl } from '../lib/coords.js';
 import { changedFields, hasChanges } from '../lib/changes.js';
 import { formatShort } from '../lib/dates.js';
@@ -20,15 +21,19 @@ import { directionsLink } from './directions-link.js';
 // near: 검색 결과를 우선 보여줄 기준 좌표 (보통 그 날의 마지막 장소)
 // sharedText: 앱의 공유 시트로 받은 텍스트 (검색창에 붙여넣은 것처럼 처리)
 // estimateFor(dayId): 그 Day 의 앞 장소 기준 추정 도착 시각 (시간 칸이 비어 있으면 "~14:20" 칩으로 한 번에 넣는다). 창에서 Day 를 바꾸면 다시 묻는다
+// placesNow(): 지금 여행의 모든 장소 (이미 담은 곳인지 알려 줄 때 본다)
 // siblings: 같은 예약에 연결된 다른 장소 아이디들 (숙소 체크인·숙박·체크아웃). 이 장소의 위치를 고치면 함께 고친다
 let sheetSeq = 0;
-export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = 'place', days = [], near = null, sharedText = null, siblings = [], estimateFor = null }) {
+export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = 'place', days = [], near = null, sharedText = null, siblings = [], placesNow = () => [], estimateFor = null }) {
   const noteMode = kind === 'note' || place?.category === 'note';
   const draft = {
     category: place?.category ?? (noteMode ? 'note' : 'sight'),
     lat: place?.lat ?? null, lng: place?.lng ?? null, address: place?.address ?? null,
     placeId: place?.placeId ?? null, // 구글 장소 ID (검색으로 고른 장소만)
   };
+  // 새 장소를 만든 뒤 사진 올리기가 실패하면, 다시 저장할 때 또 만들지 않고 이 장소를 고친다 (그 사이 날짜를 바꾸면 그 날 끝으로 옮긴다)
+  let createdId = null;
+  let createdDayId = null;
   let dirty = false; // 저장하지 않은 편집이 있나 (닫을 때 물어본다)
   const markDirty = () => { dirty = true; };
 
@@ -63,7 +68,14 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
   }
   drawCategories();
 
-  const location = noteMode ? null : createLocationField({ draft, name, near, onDirty: markDirty });
+  // 이미 담은 곳이면 어디에 있는지 알려 준다. 호텔처럼 여러 날 넣는 곳도 있으니 막지는 않는다. 있는 장소는 위치를 바꿨을 때만
+  const noticeFor = () => {
+    if (place && sameLocation(place, draft)) return null;
+    const others = placesNow().filter((p) => p.id !== place?.id && p.id !== createdId && !siblings.includes(p.id));
+    const same = findSamePlaces(others, { ...draft, name: name.value });
+    return same.length ? `이미 ${samePlaceWhere(same, days)}에 있는 곳이에요. 그래도 한 번 더 넣을 수 있어요` : null;
+  };
+  const location = noteMode ? null : createLocationField({ draft, name, near, onDirty: markDirty, noticeFor });
   const photos = noteMode ? null : createPhotoSection({ tripId, place, onDirty: markDirty });
 
   // ---- 보기 화면 (있는 장소·메모): 여행 중에 읽는 것 먼저 — 시간·분류, 길찾기, 메모, (그 아래 사진) ----
@@ -88,6 +100,8 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
 
   // ---- 편집 폼 ----
   const dayField = daySelect ? el('div', { class: 'field' }, el('label', { for: 'ps-day', text: noteMode ? '날짜 (다른 Day·보관함으로 옮기기)' : '날짜' }), daySelect) : null;
+  const categoryField = el('div', { class: 'field' }, el('label', { text: '분류' }), categoryRow);
+  const memoField = el('div', { class: 'field' }, el('label', { for: 'ps-memo', text: '메모' }), memo, memoLinks);
   const editBox = noteMode
     ? el('div', { class: 'place-edit' },
       el('div', { class: 'field' }, el('label', { for: 'ps-name', text: '메모 내용' }), name),
@@ -95,15 +109,13 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
       dayField,
       el('div', { class: 'field' }, el('label', { for: 'ps-memo', text: '자세한 내용 (선택)' }), memo))
     : el('div', { class: 'place-edit' },
-      location.field,
+      place ? null : location.field, // 새 장소는 검색부터. 있는 장소는 자주 고치는 것(시간·메모·분류) 먼저, 검색은 맨 아래
       el('div', { class: 'field' }, el('label', { for: 'ps-name', text: '이름' }), name),
       el('div', { class: 'form-grid' },
         el('div', { class: 'field' }, el('label', { for: 'ps-time', text: '시간' }), time),
         el('div', { class: 'field' }, el('label', { for: 'ps-stay', text: '머무는 시간(분)' }), stay)),
       quickTimes.el, // 시간 칸 아래 한 줄 (두 칸 줄 안에 넣으면 좁아 칩이 여러 줄로 갈린다)
-      dayField,
-      el('div', { class: 'field' }, el('label', { text: '분류' }), categoryRow),
-      el('div', { class: 'field' }, el('label', { for: 'ps-memo', text: '메모' }), memo, memoLinks));
+      ...(place ? [memoField, categoryField, dayField, location.field] : [dayField, categoryField, memoField]));
 
   const where = currentDayId == null ? '보관함' : `Day ${dayIndex + 1}`;
   const editTitle = place ? (noteMode ? '메모 편집' : '장소 편집') : `${noteMode ? '메모' : '장소'} 추가 · ${where}`;
@@ -207,9 +219,6 @@ export function openPlaceSheet({ tripId, dayId, dayIndex, place = null, kind = '
       toast('저장하지 못했어요', { kind: 'error' });
     }
   });
-  // 새 장소를 만든 뒤 사진 올리기가 실패하면, 다시 저장할 때 또 만들지 않고 이 장소를 고친다 (그 사이 날짜를 바꾸면 그 날 끝으로 옮긴다)
-  let createdId = null;
-  let createdDayId = null;
 
   // 보기 ↔ 편집. 버튼 줄도 함께 바뀐다: 보기는 [삭제] … [닫기] [편집], 편집은 [삭제] … [취소] [저장]
   // 삭제는 보기 화면에도 둔다 (편집까지 들어가야 지울 수 있으면 너무 깊다)

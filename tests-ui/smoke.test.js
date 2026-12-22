@@ -742,6 +742,28 @@ test('보관함 → 일정: 여러 곳을 골라 한 번에 Day 에 넣고, 되�
   await page.close();
 });
 
+test('장소 추가: 이미 담은 곳이면 어디에 있는지 알려 주고, 그래도 추가할 수 있다', async () => {
+  const page = await open('#/trip/T1');
+  await page.getByRole('button', { name: '장소 추가' }).first().click();
+  const sheet = page.locator('.sheet');
+  const notice = sheet.locator('.ps-same');
+  assert.equal(await notice.isVisible(), false);
+  await sheet.locator('#ps-search').fill('34.9949, 135.785');
+  await sheet.locator('.ps-location', { hasText: '위치 설정됨' }).waitFor();
+  assert.equal(await notice.isVisible(), false, '이름을 모르면 같은 곳이라고 하지 않는다');
+  await sheet.locator('#ps-name').fill('기요미즈데라');
+  await notice.waitFor();
+  assert.match(await notice.textContent(), /이미 보관함에 있는 곳이에요/);
+  await sheet.getByRole('button', { name: '추가', exact: true }).click();
+  await page.locator('.timeline .tl-name', { hasText: '기요미즈데라' }).waitFor();
+  // 있는 장소를 고칠 때는 자기 자신을 같은 곳이라고 하지 않는다
+  await page.locator('.tl-item[data-id="P2"] .tl-open').click();
+  await sheet.getByRole('button', { name: '편집' }).click();
+  assert.equal(await sheet.locator('.ps-same').isVisible(), false);
+  noProblems();
+  await page.close();
+});
+
 test('폰: 지도를 접으면 일정이 위로 올라오고, 다시 열어도 접힌 채다. 넓은 화면에서는 접지 않는다', async () => {
   const page = await open('#/trip/T1', { width: 375, height: 812 });
   const first = page.locator('.timeline .tl-item').first();
@@ -764,6 +786,26 @@ test('폰: 지도를 접으면 일정이 위로 올라오고, 다시 열어도 �
   await page.setViewportSize({ width: 375, height: 812 });
   await button.click();
   await page.locator('.map-box').waitFor();
+  noProblems();
+  await page.close();
+});
+
+test('장소 편집: 있는 장소는 시간·메모·분류가 스크롤 없이 보이고 검색은 맨 아래, 새 장소는 검색부터', async () => {
+  const page = await open('#/trip/T1', { width: 375, height: 812 });
+  await page.locator('.tl-item[data-id="P2"] .tl-open').click();
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: '편집' }).click();
+  await page.waitForTimeout(600); // 시트가 올라오는 움직임
+  const foot = (await sheet.locator('.sheet-foot').boundingBox()).y;
+  for (const selector of ['#ps-name', '#ps-time', '#ps-memo', '.chips .chip >> nth=-1']) {
+    const box = await sheet.locator(selector).last().boundingBox();
+    assert.ok(box.y + box.height <= foot, `${selector} 가 버튼 줄 아래로 가려진다 (${Math.round(box.y + box.height)} > ${Math.round(foot)})`);
+  }
+  assert.ok((await sheet.locator('#ps-search').boundingBox()).y > (await sheet.locator('#ps-memo').boundingBox()).y);
+  await sheet.getByRole('button', { name: '취소' }).click();
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: '장소 추가' }).first().click();
+  assert.ok((await sheet.locator('#ps-search').boundingBox()).y < (await sheet.locator('#ps-name').boundingBox()).y);
   noProblems();
   await page.close();
 });

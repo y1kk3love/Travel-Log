@@ -12,12 +12,19 @@ import { MAPS_LINK_RELAY } from '../firebase-config.js';
 import { directionsLink, pointDirections } from './directions-link.js';
 
 // draft: { lat, lng, address, placeId } (여기서 고친다). name: 이름 입력칸 (비어 있으면 고른 장소 이름을 채운다)
-// near: 검색 결과를 우선 보여줄 기준 좌표. 반환: { field, search, draw, applyShared }
-export function createLocationField({ draft, name, near = null, onDirty }) {
+// near: 검색 결과를 우선 보여줄 기준 좌표. noticeFor(): 고른 위치에 대해 알려 줄 말 (이미 담은 곳 등, 없으면 null). 반환: { field, search, draw, applyShared }
+export function createLocationField({ draft, name, near = null, onDirty, noticeFor = null }) {
   const placeSearch = createPlaceSearch();
   const search = el('input', { class: 'input', id: 'ps-search', type: 'search', placeholder: '장소 이름이나 주소로 검색', autocomplete: 'off', enterkeyhint: 'search' });
   const results = el('div', { class: 'search-results', hidden: true });
   const location = el('p', { class: 'muted ps-location' });
+  const notice = el('p', { class: 'ps-same', role: 'status', hidden: true });
+  function drawNotice() {
+    const text = noticeFor?.() ?? null;
+    notice.hidden = !text;
+    notice.textContent = text ?? '';
+  }
+  if (noticeFor) name.addEventListener('input', drawNotice);
 
   function draw() {
     location.textContent = draft.lat != null ? `위치 설정됨 · ${draft.address ?? `${draft.lat.toFixed(4)}, ${draft.lng.toFixed(4)}`}` : '위치 없음 · 검색해서 고르면 지도에 표시돼요';
@@ -25,6 +32,7 @@ export function createLocationField({ draft, name, near = null, onDirty }) {
     // 위치가 있으면 현재 위치에서 이 장소까지 길찾기
     directionsBtn.hidden = draft.lat == null;
     if (draft.lat != null) pointDirections(directionsBtn, { to: { name: name.value, lat: draft.lat, lng: draft.lng, placeId: draft.placeId } });
+    drawNotice();
   }
   const setLocation = ({ lat, lng, address, placeId = null }) => {
     draft.lat = lat; draft.lng = lng; draft.address = address; draft.placeId = placeId;
@@ -210,7 +218,7 @@ export function createLocationField({ draft, name, near = null, onDirty }) {
 
   const field = el('div', { class: 'field' },
     el('div', { class: 'ps-search-head' }, el('label', { for: 'ps-search', text: '장소 검색' }), el('div', { class: 'ps-head-actions' }, directionsBtn, googleBtn)),
-    search, results, location, hint);
+    search, results, location, notice, hint);
   draw();
 
   return {

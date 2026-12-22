@@ -36,6 +36,7 @@ const PRECACHE = [
   "js/lib/date-defaults.js",
   "js/lib/dates.js",
   "js/lib/directions.js",
+  "js/lib/duplicates.js",
   "js/lib/expenses.js",
   "js/lib/file-type.js",
   "js/lib/firestore-size.js",
